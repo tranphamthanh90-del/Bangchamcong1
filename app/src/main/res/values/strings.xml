@@ -1,0 +1,33 @@
+<resources>
+    <string name="app_name">Bảng chấm công</string>
+    <string name="author_name">Trần Phạm Thành</string>
+    <string name="author_footer_format">Bảng chấm công • Tác giả: %1$s</string>
+    <string name="auth_title">Bảng chấm công</string>
+    <string name="auth_subtitle">Quản lý chấm công &amp; tính lương theo công trình, chia sẻ Zalo chỉ xem luôn được lưu trực tuyến.</string>
+    <string name="auth_sign_in_google">Đăng nhập bằng Google</string>
+    <string name="auth_signing_in">Đang đăng nhập…</string>
+    <string name="projects_header_title">Danh sách Dự án Công trình</string>
+    <string name="projects_header_desc">Chọn công trình để chấm công, tính lương theo từng tuần và chia sẻ Zalo chỉ xem.</string>
+    <string name="action_add_project">Thêm công trình</string>
+    <string name="action_share_zalo">Share Zalo</string>
+    <string name="action_open_shared">Xem mã Zalo</string>
+    <string name="action_add_worker">Thêm thợ/phụ</string>
+    <string name="action_add_week">+ Tuần mới</string>
+    <string name="action_back_projects">Công trình</string>
+    <string name="action_settings">Cài đặt</string>
+    <string name="action_export">Xuất bảng công</string>
+    <string name="action_sign_out">Đăng xuất</string>
+    <string name="view_mode_table">Dạng bảng</string>
+    <string name="view_mode_cards">Dạng thẻ</string>
+    <string name="readonly_banner_title">CHẾ ĐỘ CHỈ XEM THEO DÕI (Không có quyền chỉnh sửa)</string>
+    <string name="readonly_banner_sub">Dữ liệu được lưu trực tuyến và tự động đồng bộ từ ứng dụng chủ.</string>
+    <string name="cd_back">Quay lại</string>
+    <string name="cd_share_zalo">Chia sẻ qua Zalo chỉ xem</string>
+    <string name="cd_settings">Cài đặt tính công</string>
+    <string name="cd_export">Xuất và sao chép báo cáo</string>
+    <string name="cd_edit_project">Sửa dự án công trình</string>
+    <string name="cd_edit_worker">Sửa thông tin thợ phụ</string>
+    <string name="cd_close">Đóng</string>
+    <string name="cd_open_shared">Mở bảng công chỉ xem bằng mã Zalo</string>
+    <string name="cd_refresh">Làm mới dữ liệu</string>
+</resources>

@@ -1,0 +1,169 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Reusable Security Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // 3. Entity Validation Blueprints (Anti-Update-Gap)
+    function isValidUserSettings(data) {
+      return data.userId is string &&
+             isValidId(data.userId) &&
+             data.hoursPerDay is number &&
+             data.hoursPerDay > 0 &&
+             data.hoursPerDay <= 24 &&
+             data.otMultiplier is number &&
+             data.otMultiplier > 0 &&
+             data.otMultiplier <= 5 &&
+             data.viewMode is string &&
+             data.viewMode in ['table', 'cards'] &&
+             (!('allProjectsShareCode' in data) || (data.allProjectsShareCode is string && data.allProjectsShareCode.size() <= 32)) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidProject(data) {
+      return data.userId is string &&
+             isValidId(data.userId) &&
+             data.name is string &&
+             data.name.size() >= 1 &&
+             data.name.size() <= 120 &&
+             data.note is string &&
+             data.note.size() <= 300 &&
+             (!('shareCode' in data) || (data.shareCode is string && data.shareCode.size() <= 32)) &&
+             data.activeWeekId is string &&
+             data.activeWeekId.size() <= 64 &&
+             data.weeks is list &&
+             data.weeks.size() <= 60 &&
+             (data.weeks.size() == 0 || data.weeks[0] is map) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidSharedBoard(data) {
+      return data.ownerId is string &&
+             isValidId(data.ownerId) &&
+             data.ownerName is string &&
+             data.ownerName.size() >= 1 &&
+             data.ownerName.size() <= 100 &&
+             data.scopeType is string &&
+             data.scopeType in ['project', 'all'] &&
+             data.scopeTitle is string &&
+             data.scopeTitle.size() >= 1 &&
+             data.scopeTitle.size() <= 150 &&
+             data.hoursPerDay is number &&
+             data.hoursPerDay > 0 &&
+             data.hoursPerDay <= 24 &&
+             data.otMultiplier is number &&
+             data.otMultiplier > 0 &&
+             data.otMultiplier <= 5 &&
+             data.projects is list &&
+             data.projects.size() <= 30 &&
+             (data.projects.size() == 0 || data.projects[0] is map) &&
+             data.readOnly is bool &&
+             data.readOnly == true &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    // 4. Collection: /users/{userId} (Workspace Settings)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'hoursPerDay', 'otMultiplier', 'viewMode', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'hoursPerDay', 'otMultiplier', 'viewMode', 'allProjectsShareCode', 'createdAt', 'updatedAt']) &&
+                       isValidUserSettings(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserSettings(incoming()) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['hoursPerDay', 'otMultiplier', 'viewMode', 'allProjectsShareCode', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      // 5. Subcollection: /users/{userId}/projects/{projectId}
+      match /projects/{projectId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(projectId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(projectId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'name', 'note', 'activeWeekId', 'weeks', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'note', 'shareCode', 'activeWeekId', 'weeks', 'createdAt', 'updatedAt']) &&
+                         isValidProject(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(projectId) &&
+                         isValidProject(incoming()) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'note', 'shareCode', 'activeWeekId', 'weeks', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(projectId) && request.auth.uid == userId;
+      }
+    }
+
+    // 6. Collection: /shared_boards/{shareCode} (Always-Saved Read-Only Zalo Share)
+    match /shared_boards/{shareCode} {
+      // Viewers with the exact share code can read; no list scraping by non-owners
+      allow get: if isSignedIn() && isValidId(shareCode);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      // Strictly owner-only create, update, and delete (viewers have zero edit rights)
+      allow create: if isSignedIn() &&
+                       isValidId(shareCode) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().keys().hasAll(['ownerId', 'ownerName', 'scopeType', 'scopeTitle', 'hoursPerDay', 'otMultiplier', 'projects', 'readOnly', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'ownerName', 'scopeType', 'scopeTitle', 'hoursPerDay', 'otMultiplier', 'projects', 'readOnly', 'createdAt', 'updatedAt']) &&
+                       isValidSharedBoard(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(shareCode) &&
+                       isValidSharedBoard(incoming()) &&
+                       existing().ownerId == request.auth.uid &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['ownerName', 'scopeType', 'scopeTitle', 'hoursPerDay', 'otMultiplier', 'projects', 'readOnly', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(shareCode) && existing().ownerId == request.auth.uid;
+    }
+  }
+}

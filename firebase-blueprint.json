@@ -1,0 +1,176 @@
+{
+  "entities": {
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Timesheet calculation settings and workspace preferences for an authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "hoursPerDay": {
+          "type": "number",
+          "description": "Standard working hours per day (default 8)."
+        },
+        "otMultiplier": {
+          "type": "number",
+          "description": "Overtime multiplier (1.0, 1.5, or 2.0)."
+        },
+        "viewMode": {
+          "type": "string",
+          "enum": ["table", "cards"],
+          "description": "Preferred display layout mode."
+        },
+        "allProjectsShareCode": {
+          "type": "string",
+          "description": "Optional permanent read-only share code for sharing all projects via Zalo."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when settings were created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when settings were last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "hoursPerDay",
+        "otMultiplier",
+        "viewMode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "A construction project containing weekly timesheets and worker attendance records.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "name": {
+          "type": "string",
+          "description": "Construction project name."
+        },
+        "note": {
+          "type": "string",
+          "description": "Project address or notes."
+        },
+        "shareCode": {
+          "type": "string",
+          "description": "Optional permanent read-only share code for sharing this project via Zalo."
+        },
+        "activeWeekId": {
+          "type": "string",
+          "description": "Currently selected week identifier."
+        },
+        "weeks": {
+          "type": "array",
+          "description": "Bounded list of weekly timesheets (max 60) with workers and daily attendance/OT."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when project was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when project was last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "note",
+        "activeWeekId",
+        "weeks",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SharedBoard": {
+      "title": "SharedBoard",
+      "description": "Always-saved read-only timesheet snapshot published for Zalo sharing; strictly non-editable by viewers.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID who exclusively controls writes."
+        },
+        "ownerName": {
+          "type": "string",
+          "description": "Display name or author name shown to read-only viewers."
+        },
+        "scopeType": {
+          "type": "string",
+          "enum": ["project", "all"],
+          "description": "Whether this shared board covers a single project or all projects."
+        },
+        "scopeTitle": {
+          "type": "string",
+          "description": "Human-readable title of the shared scope."
+        },
+        "hoursPerDay": {
+          "type": "number",
+          "description": "Standard working hours per day used for calculations."
+        },
+        "otMultiplier": {
+          "type": "number",
+          "description": "Overtime multiplier used for calculations."
+        },
+        "projects": {
+          "type": "array",
+          "description": "Bounded list of published read-only project snapshots (max 30)."
+        },
+        "readOnly": {
+          "type": "boolean",
+          "description": "Must always be true to enforce read-only semantics."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when shared board was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when shared board was last synced (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "ownerId",
+        "ownerName",
+        "scopeType",
+        "scopeTitle",
+        "hoursPerDay",
+        "otMultiplier",
+        "projects",
+        "readOnly",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "Private workspace calculation settings and share preferences per authenticated user."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Private construction projects and weekly timesheets owned by userId."
+    },
+    "/shared_boards/{shareCode}": {
+      "schema": { "$ref": "#/entities/SharedBoard" },
+      "description": "Persistent read-only shared snapshots accessible by exact shareCode for Zalo viewers; owner-only writes."
+    }
+  }
+}

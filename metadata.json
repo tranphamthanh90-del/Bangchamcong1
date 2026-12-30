@@ -1,0 +1,6 @@
+{
+  "name": "Bảng chấm công",
+  "description": "Ứng dụng chấm công và tính lương theo dự án công trình, hỗ trợ chia sẻ Zalo chỉ xem luôn lưu trữ trực tuyến. Tác giả: Trần Phạm Thành.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

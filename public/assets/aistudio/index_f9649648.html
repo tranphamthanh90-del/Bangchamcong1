@@ -1,0 +1,3135 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#b71c1c" />
+  <meta name="author" content="Trần Phạm Thành" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Bảng Chấm Công" />
+  <meta name="description" content="Ứng dụng chấm công theo dự án công trình, tự động lưu Google Sheet và chia sẻ Zalo chỉ xem tự đồng bộ. Tác giả: Trần Phạm Thành." />
+  <title>Bảng Chấm Công — Trần Phạm Thành</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <style>
+    :root {
+      --primary: #b71c1c;
+      --primary-dark: #8e1313;
+      --primary-soft: #fef2f2;
+      --sheet-header: #fce5cd;
+      --bg: #f3f4f6;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --accent: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --zalo: #0068ff;
+      --zalo-dark: #0052cc;
+      --green: #15803d;
+      --green-soft: #dcfce7;
+      --amber: #b45309;
+      --amber-soft: #fef3c7;
+      --danger: #dc2626;
+      --shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+      --radius: 12px;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 74px;
+      min-height: 100vh;
+    }
+
+    /* Read-Only Mode Global Enforcement */
+    body.readonly-mode .owner-only {
+      display: none !important;
+    }
+    body.readonly-mode .day-cell,
+    body.readonly-mode .col-name,
+    body.readonly-mode .col-wage,
+    body.readonly-mode .day-chip {
+      cursor: default !important;
+    }
+    body.readonly-mode .day-cell:hover,
+    body.readonly-mode .col-name:hover,
+    body.readonly-mode .col-wage:hover {
+      background: transparent !important;
+    }
+    body.readonly-mode .topbar {
+      background: #1e3a8a;
+    }
+
+    /* Top Bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: var(--primary);
+      color: #fff;
+      padding: 11px 12px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16);
+    }
+
+    .topbar-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .back-btn {
+      background: rgba(255, 255, 255, 0.2);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      border-radius: 8px;
+      padding: 6px 9px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .back-btn:active { background: rgba(255, 255, 255, 0.35); }
+
+    .title-wrap { min-width: 0; }
+
+    .app-title {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: 0.2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .app-subtitle {
+      font-size: 11.5px;
+      opacity: 0.92;
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .topbar-actions {
+      display: flex;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+
+    .icon-btn {
+      background: rgba(255, 255, 255, 0.18);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 8px;
+      padding: 6px 9px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+    }
+
+    .icon-btn.sheet-connected {
+      background: rgba(21, 128, 61, 0.85);
+      border-color: rgba(134, 239, 172, 0.7);
+    }
+
+    .icon-btn:active { background: rgba(255, 255, 255, 0.3); }
+
+    /* Live Status Strips */
+    .sync-strip {
+      display: none;
+      background: #ecfdf5;
+      border-bottom: 1px solid #a7f3d0;
+      color: #065f46;
+      padding: 6px 14px;
+      font-size: 12px;
+      font-weight: 600;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .sync-strip.show { display: flex; }
+    .sync-strip.syncing { background: #eff6ff; border-color: #bfdbfe; color: #1e40af; }
+    .sync-strip.pending { background: #fffbeb; border-color: #fde68a; color: #92400e; }
+    .sync-strip.error { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+
+    .sync-strip-btn {
+      border: none;
+      background: rgba(0, 0, 0, 0.08);
+      color: inherit;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .readonly-banner {
+      display: none;
+      background: #eff6ff;
+      border-bottom: 1px solid #93c5fd;
+      color: #1e3a8a;
+      padding: 8px 14px;
+      font-size: 12.5px;
+      font-weight: 700;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .readonly-banner.show { display: flex; }
+
+    .readonly-sub {
+      font-size: 11.5px;
+      font-weight: 500;
+      color: #1d4ed8;
+      margin-top: 2px;
+    }
+
+    .viewer-loading-card {
+      background: #fff;
+      border-radius: var(--radius);
+      padding: 28px 16px;
+      text-align: center;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      margin: 16px auto;
+      max-width: 500px;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 12px;
+    }
+
+    /* Projects List View */
+    .projects-hero {
+      background: #fff;
+      border-radius: var(--radius);
+      padding: 14px;
+      margin-bottom: 12px;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .projects-hero h2 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 800;
+      color: #111827;
+    }
+
+    .projects-hero p {
+      margin: 3px 0 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .projects-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 12px;
+    }
+
+    .project-card {
+      background: #fff;
+      border-radius: var(--radius);
+      padding: 14px;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      cursor: pointer;
+      transition: transform 0.12s, border-color 0.12s;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .project-card:active { transform: scale(0.99); }
+    .project-card:hover { border-color: #fca5a5; }
+
+    .project-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .project-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--primary);
+      background: var(--primary-soft);
+      padding: 3px 8px;
+      border-radius: 999px;
+      margin-bottom: 5px;
+    }
+
+    .project-name {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 800;
+      color: #111827;
+    }
+
+    .project-note {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    .project-stats-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      background: #f9fafb;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px;
+    }
+
+    .p-stat-label {
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .p-stat-val {
+      font-size: 14px;
+      font-weight: 800;
+      color: #111827;
+      margin-top: 2px;
+    }
+
+    .p-stat-val.money { color: var(--primary); }
+    .p-stat-val.ot { color: var(--accent); }
+
+    .project-card-foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-top: 6px;
+      border-top: 1px dashed var(--border);
+      font-size: 12px;
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    /* Week Selector Bar */
+    .week-bar {
+      background: #fff;
+      border-bottom: 1px solid var(--border);
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      overflow-x: auto;
+    }
+
+    .week-pill {
+      flex: 0 0 auto;
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #f9fafb;
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .week-pill.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    body.readonly-mode .week-pill.active {
+      background: #1e3a8a;
+      border-color: #1e3a8a;
+    }
+
+    .week-pill.add-week {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: #bfdbfe;
+    }
+
+    /* Summary Cards */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .summary-card {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+    }
+
+    .summary-label {
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+
+    .summary-value {
+      font-size: 16px;
+      font-weight: 800;
+      margin-top: 4px;
+      color: var(--text);
+      word-break: break-word;
+      min-height: 22px;
+    }
+
+    .summary-value.money { color: var(--primary); }
+    .summary-value.ot { color: var(--accent); }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .view-switch {
+      display: inline-flex;
+      background: #e5e7eb;
+      border-radius: 10px;
+      padding: 3px;
+    }
+
+    .view-btn {
+      border: none;
+      background: transparent;
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #4b5563;
+      cursor: pointer;
+    }
+
+    .view-btn.active {
+      background: #fff;
+      color: var(--primary);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+    }
+
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 9px;
+      padding: 8px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:active { background: var(--primary-dark); }
+    .btn-secondary { background: #fff; color: var(--text); border: 1px solid #d1d5db; }
+    .btn-green { background: var(--green); color: #fff; }
+    .btn-blue { background: var(--accent); color: #fff; }
+    .btn-zalo { background: var(--zalo); color: #fff; }
+    .btn-zalo:active { background: var(--zalo-dark); }
+    .btn-danger { background: var(--danger); color: #fff; }
+
+    /* Timesheet Table */
+    .sheet-card {
+      background: #fff;
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    .sheet-banner {
+      padding: 14px 14px 6px;
+      text-align: center;
+    }
+
+    .sheet-project-tag {
+      font-size: 13px;
+      font-weight: 800;
+      color: #374151;
+      text-transform: uppercase;
+      margin-bottom: 3px;
+    }
+
+    .sheet-banner h2 {
+      margin: 0;
+      color: var(--primary);
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+    }
+
+    .sheet-subrow {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 4px 14px 10px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #111827;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .rule-badge {
+      background: var(--amber-soft);
+      color: var(--amber);
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 0 10px 14px;
+    }
+
+    table.timesheet {
+      width: 100%;
+      min-width: 860px;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    table.timesheet th,
+    table.timesheet td {
+      border: 1px solid #4b5563;
+      padding: 7px 6px;
+      text-align: center;
+      height: 36px;
+    }
+
+    table.timesheet thead th {
+      background: var(--sheet-header);
+      color: #111827;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    table.timesheet tbody tr:nth-child(even) { background: #fafafa; }
+
+    table.timesheet td.col-name {
+      text-align: left;
+      font-weight: 700;
+      min-width: 135px;
+      cursor: pointer;
+    }
+
+    table.timesheet td.col-name:hover,
+    table.timesheet td.col-wage:hover {
+      background: #fef2f2;
+    }
+
+    .role-tag {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .role-tho { background: #dbeafe; color: #1e40af; }
+    .role-phu { background: #fef3c7; color: #92400e; }
+
+    .day-cell {
+      cursor: pointer;
+      min-width: 68px;
+      transition: background 0.15s;
+      user-select: none;
+    }
+
+    .day-cell:hover { background: #fee2e2 !important; }
+
+    .day-main {
+      font-weight: 700;
+      color: #111827;
+      display: block;
+    }
+
+    .day-ot {
+      display: inline-block;
+      margin-top: 2px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #1d4ed8;
+      background: #dbeafe;
+      border-radius: 4px;
+      padding: 1px 4px;
+    }
+
+    .col-money {
+      text-align: right !important;
+      font-weight: 700;
+      white-space: nowrap;
+      min-width: 105px;
+    }
+
+    .col-wage { cursor: pointer; }
+
+    .col-total-cong {
+      font-weight: 800;
+      color: #111827;
+      background: #f9fafb;
+      min-width: 68px;
+    }
+
+    .col-ot-sum {
+      font-weight: 700;
+      color: var(--accent);
+      background: #f8fafc;
+      min-width: 68px;
+    }
+
+    table.timesheet tfoot td {
+      background: #fff7ed;
+      font-weight: 800;
+      font-size: 14px;
+      border-top: 2px solid #111827;
+    }
+
+    .total-label {
+      color: var(--primary);
+      text-align: right !important;
+      font-size: 15px;
+    }
+
+    .total-amount {
+      color: var(--primary);
+      text-align: right !important;
+      font-size: 16px;
+    }
+
+    /* Mobile Cards */
+    .cards-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .worker-card {
+      background: #fff;
+      border-radius: var(--radius);
+      padding: 13px;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+    }
+
+    .worker-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .worker-name {
+      font-size: 16px;
+      font-weight: 800;
+      margin: 0;
+    }
+
+    .worker-meta {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 3px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .wage-link {
+      color: var(--accent);
+      text-decoration: underline;
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    .days-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 5px;
+      margin-bottom: 10px;
+    }
+
+    @media (max-width: 480px) {
+      .days-grid { grid-template-columns: repeat(4, 1fr); }
+      .summary-value { font-size: 14px; }
+      .projects-grid { grid-template-columns: 1fr; }
+    }
+
+    .day-chip {
+      border: 1px solid #d1d5db;
+      border-radius: 9px;
+      padding: 6px 4px;
+      text-align: center;
+      background: #f9fafb;
+      cursor: pointer;
+    }
+
+    .day-chip.has-work {
+      background: #f0fdf4;
+      border-color: #86efac;
+    }
+
+    .day-chip.has-ot {
+      border-color: #60a5fa;
+      background: #eff6ff;
+    }
+
+    .day-chip-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: #4b5563;
+    }
+
+    .day-chip-val {
+      font-size: 13px;
+      font-weight: 800;
+      margin-top: 2px;
+      color: #111827;
+    }
+
+    .day-chip-ot {
+      font-size: 10px;
+      font-weight: 700;
+      color: #1d4ed8;
+      margin-top: 1px;
+    }
+
+    .worker-foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-top: 1px dashed var(--border);
+      padding-top: 9px;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .worker-stats {
+      font-size: 12px;
+      color: #374151;
+    }
+
+    .worker-salary {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--primary);
+    }
+
+    /* Author Footer */
+    .author-footer {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: #ffffff;
+      border-top: 1px solid var(--border);
+      padding: 9px 14px;
+      text-align: center;
+      font-size: 12px;
+      color: #4b5563;
+      z-index: 40;
+      box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.05);
+    }
+
+    .author-footer strong {
+      color: var(--primary);
+      font-weight: 800;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.5);
+      z-index: 100;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      background: #fff;
+      width: 100%;
+      max-width: 540px;
+      border-radius: 18px 18px 0 0;
+      padding: 18px 16px 22px;
+      max-height: 92vh;
+      overflow-y: auto;
+      animation: slideUp 0.18s ease-out;
+    }
+
+    @media (min-width: 600px) {
+      .modal-backdrop { align-items: center; }
+      .modal { border-radius: 16px; }
+    }
+
+    @keyframes slideUp {
+      from { transform: translateY(24px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .modal-title {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 800;
+    }
+
+    .close-x {
+      background: #f3f4f6;
+      border: none;
+      width: 32px;
+      height: 32px;
+      border-radius: 999px;
+      font-size: 18px;
+      cursor: pointer;
+    }
+
+    .field { margin-bottom: 12px; }
+
+    .field label {
+      display: block;
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 6px;
+      color: #374151;
+    }
+
+    .field input,
+    .field select,
+    .field textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #d1d5db;
+      border-radius: 9px;
+      font-size: 14px;
+      background: #fff;
+      font-family: inherit;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      background: #f9fafb;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 12px;
+    }
+
+    .toggle-row input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+      accent-color: var(--green);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .gs-guide-box {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: #334155;
+      margin-bottom: 12px;
+    }
+
+    .gs-guide-box ol {
+      margin: 6px 0 0;
+      padding-left: 18px;
+    }
+
+    .gs-status-box {
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+      border-radius: 9px;
+      padding: 9px 11px;
+      font-size: 12.5px;
+      color: #065f46;
+      margin-bottom: 12px;
+      line-height: 1.45;
+    }
+
+    .gs-status-box.not-set {
+      background: #fffbeb;
+      border-color: #fde68a;
+      color: #92400e;
+    }
+
+    .share-link-box {
+      background: #f1f5f9;
+      border: 1px dashed #64748b;
+      border-radius: 9px;
+      padding: 9px 10px;
+      font-size: 12px;
+      word-break: break-all;
+      color: #0f172a;
+      margin-bottom: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      max-height: 84px;
+      overflow-y: auto;
+    }
+
+    .quick-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .quick-btn {
+      padding: 9px 6px;
+      border-radius: 8px;
+      border: 1px solid #d1d5db;
+      background: #f9fafb;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .quick-btn.selected {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    .quick-btn.ot-selected {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    .calc-preview {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 13px;
+      margin: 10px 0 14px;
+      line-height: 1.5;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+    }
+
+    .modal-actions .btn {
+      flex: 1;
+      justify-content: center;
+      padding: 11px;
+      font-size: 14px;
+    }
+
+    .install-banner {
+      display: none;
+      background: #1e3a8a;
+      color: #fff;
+      padding: 10px 14px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 13px;
+    }
+
+    .install-banner.show { display: flex; }
+
+    .toast {
+      position: fixed;
+      bottom: 52px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #111827;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      z-index: 200;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+      white-space: nowrap;
+      max-width: 92vw;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .toast.show { opacity: 1; }
+
+    .helper-note {
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+      margin-top: 10px;
+    }
+
+    @media print {
+      .topbar, .sync-strip, .readonly-banner, .week-bar, .toolbar, .install-banner, .helper-note {
+        display: none !important;
+      }
+      body {
+        background: #fff;
+        padding: 0;
+      }
+      .sheet-card {
+        box-shadow: none;
+        border: none;
+      }
+      .author-footer {
+        position: static;
+        box-shadow: none;
+        border-top: 1px solid #ccc;
+        margin-top: 16px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="installBanner" class="install-banner owner-only">
+    <span>Cài đặt <strong>Bảng Chấm Công</strong> lên màn hình chính để dùng ngoại tuyến.</span>
+    <button id="btnInstallPwa" class="btn btn-green" style="padding:6px 12px;font-size:12px;">Cài ngay</button>
+  </div>
+
+  <!-- Top Bar -->
+  <header class="topbar">
+    <div class="topbar-row">
+      <div class="topbar-left">
+        <button id="btnBackProjects" class="back-btn" style="display:none;" onclick="goToProjectsScreen()">← Công trình</button>
+        <div class="title-wrap">
+          <h1 class="app-title" id="topbarTitle">📋 Bảng Chấm Công</h1>
+          <div class="app-subtitle" id="topbarSubtitle">Tác giả: Trần Phạm Thành • 1 ngày công = 8 tiếng</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <!-- Owner Actions -->
+        <button id="btnTopShare" class="icon-btn owner-only" onclick="openShareZaloModal()">🔗 Zalo</button>
+        <button id="btnTopSheet" class="icon-btn owner-only" onclick="openGoogleSheetModal()">☁️ Sheet</button>
+        <button class="icon-btn owner-only" onclick="openSettingsModal()">⚙️</button>
+        <button class="icon-btn owner-only" onclick="openExportModal()">📤</button>
+        <!-- Viewer Read-Only Actions -->
+        <button id="btnViewerRefreshTop" class="icon-btn" style="display:none;" onclick="fetchSharedLiveData(false)">🔄 Cập nhật</button>
+        <button id="btnViewerPrintTop" class="icon-btn" style="display:none;" onclick="window.print()">🖨️</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Owner Live Google Sheet Auto-Sync Strip -->
+  <div id="syncStrip" class="sync-strip owner-only">
+    <span id="syncStripText">☁️ Google Sheet: Sẵn sàng</span>
+    <button class="sync-strip-btn" onclick="syncToGoogleSheet({ silent: false })">Lưu ngay</button>
+  </div>
+
+  <!-- Read-Only Live Viewer Banner -->
+  <div id="readonlyBanner" class="readonly-banner">
+    <div>
+      <div>👁️ CHẾ ĐỘ CHỈ XEM THEO DÕI (Không có quyền chỉnh sửa)</div>
+      <div id="readonlySubText" class="readonly-sub">Đang tải dữ liệu trực tiếp từ ứng dụng chủ...</div>
+    </div>
+    <button class="btn btn-blue" style="padding:6px 11px;font-size:12px;" onclick="fetchSharedLiveData(false)">🔄 Làm mới</button>
+  </div>
+
+  <!-- Viewer Loading / Error Placeholder -->
+  <section id="viewerLoadingScreen" class="container" style="display:none;">
+    <div class="viewer-loading-card">
+      <div id="viewerLoadingTitle" style="font-size:16px;font-weight:800;color:#1e3a8a;margin-bottom:6px;">🔄 Đang tải bảng chấm công trực tiếp...</div>
+      <div id="viewerLoadingDesc" style="font-size:13px;color:#4b5563;line-height:1.5;">Vui lòng chờ giây lát trong khi kết nối dữ liệu đồng bộ từ ứng dụng chủ.</div>
+      <button id="btnViewerRetry" class="btn btn-blue" style="margin-top:14px;display:none;" onclick="fetchSharedLiveData(false)">Thử tải lại</button>
+    </div>
+  </section>
+
+  <!-- SCREEN 1: PROJECTS LIST -->
+  <section id="projectsScreen" class="container">
+    <div class="projects-hero">
+      <div>
+        <h2>🏗️ Danh sách Dự án Công trình</h2>
+        <p id="projectsHeroDesc">Chọn công trình để vào xem và chấm công, tính lương theo từng tuần</p>
+      </div>
+      <div class="btn-group owner-only">
+        <button class="btn btn-zalo" onclick="openShareZaloModal()">🔗 Chia sẻ Zalo</button>
+        <button class="btn btn-green" onclick="openGoogleSheetModal()">☁️ Google Sheet</button>
+        <button class="btn btn-primary" onclick="openProjectModal()">+ Thêm công trình</button>
+      </div>
+    </div>
+
+    <div id="projectsGrid" class="projects-grid"></div>
+  </section>
+
+  <!-- SCREEN 2: INSIDE A PROJECT (WEEKLY TIMESHEET) -->
+  <section id="projectDetailScreen" style="display:none;">
+    <nav class="week-bar" id="weekBar"></nav>
+
+    <main class="container">
+      <section class="summary-grid">
+        <div class="summary-card">
+          <div class="summary-label">Tổng công tuần</div>
+          <div class="summary-value" id="sumTotalCong">0</div>
+        </div>
+        <div class="summary-card">
+          <div class="summary-label">Tổng tăng ca</div>
+          <div class="summary-value ot" id="sumTotalOT"></div>
+        </div>
+        <div class="summary-card">
+          <div class="summary-label">Tổng lương tuần</div>
+          <div class="summary-value money" id="sumTotalMoney"></div>
+        </div>
+      </section>
+
+      <section class="toolbar">
+        <div class="view-switch">
+          <button class="view-btn active" id="btnViewTable" onclick="setViewMode('table')">📊 Dạng bảng</button>
+          <button class="view-btn" id="btnViewCards" onclick="setViewMode('cards')">📱 Dạng thẻ</button>
+        </div>
+        <div class="btn-group">
+          <button class="btn btn-primary owner-only" onclick="openWorkerModal()">+ Thêm thợ/phụ</button>
+          <button class="btn btn-zalo owner-only" onclick="openShareZaloModal()">🔗 Share Zalo (Chỉ xem)</button>
+          <button class="btn btn-secondary owner-only" onclick="copyZaloSummary()">💬 Copy báo cáo</button>
+          <button class="btn btn-green" id="btnViewerExportCsv" style="display:none;" onclick="exportCSV()">📊 Tải Excel</button>
+        </div>
+      </section>
+
+      <section id="tableView" class="sheet-card">
+        <div class="sheet-banner">
+          <div class="sheet-project-tag" id="sheetProjectName">CÔNG TRÌNH TÂN PHÚ</div>
+          <h2 id="sheetTitle">BẢNG CHẤM CÔNG TUẦN 1</h2>
+        </div>
+        <div class="sheet-subrow">
+          <span id="sheetSubTitle">TUẦN 1</span>
+          <span class="rule-badge" id="ruleBadge">1 ngày = 8 tiếng (1 tiếng = 0,125 công)</span>
+        </div>
+        <div class="table-wrap">
+          <table class="timesheet">
+            <thead>
+              <tr>
+                <th rowspan="2" style="width:38px;">STT</th>
+                <th rowspan="2">HỌ TÊN</th>
+                <th rowspan="2" style="width:74px;">Thợ/phụ</th>
+                <th colspan="7" id="thDaysHeader">THỨ / NGÀY (Nhấn vào ô để chấm công &amp; tăng ca)</th>
+                <th rowspan="2">TĂNG CA<br>(GIỜ)</th>
+                <th rowspan="2">TỔNG<br>CÔNG</th>
+                <th rowspan="2">LƯƠNG/NGÀY</th>
+                <th rowspan="2">TỔNG LƯƠNG</th>
+              </tr>
+              <tr>
+                <th>CN</th>
+                <th>THỨ 2</th>
+                <th>THỨ 3</th>
+                <th>THỨ 4</th>
+                <th>THỨ 5</th>
+                <th>THỨ 6</th>
+                <th>THỨ 7</th>
+              </tr>
+            </thead>
+            <tbody id="timesheetBody"></tbody>
+            <tfoot>
+              <tr>
+                <td colspan="10" class="total-label">TỔNG CỘNG TUẦN</td>
+                <td id="footTotalOT" class="col-ot-sum"></td>
+                <td id="footTotalCong" class="col-total-cong"></td>
+                <td></td>
+                <td id="footTotalMoney" class="total-amount"></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </section>
+
+      <section id="cardsView" class="cards-list" style="display:none;"></section>
+
+      <div class="helper-note" id="detailHelperNote">
+        Mẹo: Chạm vào ô ngày để chấm công &amp; nhập giờ tăng ca • Chạm vào ô Lương/ngày hoặc tên thợ để nhập lương.
+      </div>
+    </main>
+  </section>
+
+  <!-- Persistent Author Bar -->
+  <footer class="author-footer">
+    Bảng Chấm Công • Tác giả ứng dụng: <strong>Trần Phạm Thành</strong>
+  </footer>
+
+  <!-- Modal: Share Live Read-Only via Zalo -->
+  <div id="shareZaloModal" class="modal-backdrop" onclick="closeModalIfBackdrop(event, 'shareZaloModal')">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="modal-title">🔗 Chia sẻ Zalo (Chỉ xem — Tự đồng bộ)</h3>
+        <button class="close-x" onclick="closeModal('shareZaloModal')">&times;</button>
+      </div>
+
+      <div id="shareSyncWarning" class="gs-status-box not-set" style="display:none;">
+        ⚠️ <strong>Chưa kết nối Google Sheet!</strong><br/>
+        Để đường link gửi qua Zalo <strong>tự động cập nhật mỗi khi bạn nhập dữ liệu</strong> trên máy chủ, hãy kết nối Google Sheet trước (chỉ cần làm 1 lần).
+        <div style="margin-top:8px;">
+          <button type="button" class="btn btn-green" style="width:100%;justify-content:center;" onclick="closeModal('shareZaloModal'); openGoogleSheetModal();">☁️ Kết nối Google Sheet ngay</button>
+        </div>
+      </div>
+
+      <div id="shareSyncReady" class="gs-status-box" style="display:none;">
+        ✅ <strong>Đã bật tự động đồng bộ!</strong><br/>
+        Người nhận mở link trên Zalo sẽ <strong>chỉ xem theo dõi</strong> (không chỉnh sửa được) và tự cập nhật số liệu mới mỗi khi bạn nhập công trên ứng dụng chủ.
+      </div>
+
+      <div class="field">
+        <label for="shareScopeSelect">Chọn phạm vi muốn chia sẻ cho người xem</label>
+        <select id="shareScopeSelect" onchange="updateShareLinkPreview()"></select>
+      </div>
+
+      <div class="field" id="shareBaseUrlField">
+        <label for="shareBaseUrlInput">Đường link web của ứng dụng (HTTPS)</label>
+        <input type="url" id="shareBaseUrlInput" placeholder="https://ten-app.netlify.app hoặc https://ten-app.pages.dev" oninput="onShareBaseUrlInput()" />
+      </div>
+
+      <div style="font-size:12px;font-weight:700;color:#374151;margin-bottom:5px;">Link theo dõi trực tiếp (Chỉ xem):</div>
+      <div id="shareLinkPreview" class="share-link-box">Chưa tạo được link...</div>
+
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <button type="button" class="btn btn-zalo" style="justify-content:center;padding:12px;font-size:14.5px;" onclick="shareLiveLinkViaZalo()">💬 Chia sẻ ngay qua Zalo</button>
+        <button type="button" class="btn btn-primary" style="justify-content:center;padding:11px;" onclick="copyLiveShareMessage()">📋 Copy tin nhắn + Link dán vào Zalo</button>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <button type="button" class="btn btn-secondary" style="justify-content:center;padding:9px;" onclick="copyOnlyShareLink()">🔗 Chỉ copy Link</button>
+          <button type="button" class="btn btn-secondary" style="justify-content:center;padding:9px;" onclick="previewSharedLink()">👁️ Mở xem thử</button>
+        </div>
+      </div>
+
+      <div class="gs-guide-box" style="margin-top:12px;margin-bottom:0;">
+        <strong>ℹ️ Cơ chế hoạt động:</strong>
+        <ul style="margin:5px 0 0;padding-left:18px;">
+          <li>Người xem bấm link trực tiếp ngay trong <strong>Zalo</strong>, không cần cài app hay đăng nhập Google.</li>
+          <li>Toàn bộ nút thêm/sửa/xóa bị khóa hoàn toàn (<strong>chỉ xem theo dõi</strong>).</li>
+          <li>Mỗi khi bạn nhập công trên máy chủ → app tự lưu lên Google Sheet → màn hình người xem tự động cập nhật sau vài giây (hoặc bấm <strong>Làm mới</strong>).</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Google Sheet Auto-Save -->
+  <div id="googleSheetModal" class="modal-backdrop" onclick="closeModalIfBackdrop(event, 'googleSheetModal')">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="modal-title">☁️ Tự động lưu lên Google Sheet</h3>
+        <button class="close-x" onclick="closeModal('googleSheetModal')">&times;</button>
+      </div>
+
+      <div id="gsStatusBox" class="gs-status-box not-set">
+        Chưa kết nối Google Sheet. Dán đường link Web App (Apps Script) bên dưới để bật tự động lưu &amp; chia sẻ Zalo tự đồng bộ.
+      </div>
+
+      <div class="field">
+        <label for="gsUrlInput">Link Web App Google Apps Script (đuôi /exec)</label>
+        <input type="url" id="gsUrlInput" placeholder="https://script.google.com/macros/s/.../exec" />
+      </div>
+
+      <label class="toggle-row">
+        <div>
+          <div style="font-size:13.5px;font-weight:700;color:#111827;">Tự động lưu mỗi khi sửa bảng công</div>
+          <div style="font-size:11.5px;color:#6b7280;">Tự đẩy toàn bộ dự án &amp; các tuần lên Google Sheet sau 2 giây (đồng thời cập nhật link chia sẻ Zalo).</div>
+        </div>
+        <input type="checkbox" id="gsAutoSyncInput" />
+      </label>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
+        <button type="button" class="btn btn-primary" style="justify-content:center;padding:10px;" onclick="saveGoogleSheetConfig()">💾 Lưu cấu hình</button>
+        <button type="button" class="btn btn-green" style="justify-content:center;padding:10px;" onclick="syncFromModalNow()">☁️ Lưu lên Sheet ngay</button>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
+        <button type="button" class="btn btn-secondary" style="justify-content:center;padding:9px;" onclick="testGoogleSheetConnection()">🔍 Kiểm tra kết nối</button>
+        <button type="button" class="btn btn-blue" style="justify-content:center;padding:9px;" onclick="restoreFromGoogleSheet()">⬇️ Tải dữ liệu từ Sheet</button>
+      </div>
+
+      <div class="gs-guide-box">
+        <strong>📌 Cách kết nối Google Sheet (làm 1 lần duy nhất):</strong>
+        <ol>
+          <li>Tạo 1 file <strong>Google Sheet</strong> mới trên Google Drive của bạn.</li>
+          <li>Vào menu <strong>Tiện ích mở rộng (Extensions)</strong> → <strong>Apps Script</strong>.</li>
+          <li>Nhấn nút <strong>Copy mã Apps Script</strong> bên dưới → dán thay thế toàn bộ mã cũ → nhấn Lưu.</li>
+          <li>Nhấn <strong>Triển khai (Deploy)</strong> → <strong>Tùy chọn triển khai mới</strong> → chọn <strong>Ứng dụng web (Web app)</strong> → mục <em>Người có quyền truy cập</em> chọn <strong>Bất kỳ ai (Anyone)</strong> → bấm <strong>Triển khai</strong> &amp; cấp quyền.</li>
+          <li>Copy đường link Web App (có đuôi <code>/exec</code>) dán vào ô phía trên và bấm <strong>Lưu cấu hình</strong>.</li>
+        </ol>
+        <button type="button" class="btn btn-secondary" style="width:100%;justify-content:center;margin-top:9px;" onclick="copyAppsScriptCode()">📋 Copy mã Google Apps Script (v6)</button>
+      </div>
+
+      <div id="gsOpenSheetWrap" style="display:none;margin-bottom:8px;">
+        <a id="gsOpenSheetLink" href="#" target="_blank" rel="noopener" class="btn btn-green" style="width:100%;justify-content:center;text-decoration:none;">📊 Mở file Google Sheet vừa lưu</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Add / Edit Project -->
+  <div id="projectModal" class="modal-backdrop" onclick="closeModalIfBackdrop(event, 'projectModal')">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="modal-title" id="projectModalTitle">Thêm dự án công trình</h3>
+        <button class="close-x" onclick="closeModal('projectModal')">&times;</button>
+      </div>
+
+      <div class="field">
+        <label for="projectNameInput">Tên dự án công trình</label>
+        <input type="text" id="projectNameInput" placeholder="VD: Công trình Tân Phú" />
+      </div>
+
+      <div class="field">
+        <label for="projectNoteInput">Địa chỉ / Ghi chú (không bắt buộc)</label>
+        <input type="text" id="projectNoteInput" placeholder="VD: Nhà phố 3 tầng - Quận Tân Phú" />
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" id="btnDeleteProject" class="btn btn-danger" style="display:none;" onclick="deleteCurrentProject()">Xóa</button>
+        <button type="button" class="btn btn-secondary" onclick="closeModal('projectModal')">Hủy</button>
+        <button type="button" class="btn btn-primary" onclick="saveProjectModal()">Lưu công trình</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Cell Attendance & Overtime -->
+  <div id="cellModal" class="modal-backdrop" onclick="closeModalIfBackdrop(event, 'cellModal')">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="modal-title" id="cellModalTitle">Chấm công</h3>
+        <button class="close-x" onclick="closeModal('cellModal')">&times;</button>
+      </div>
+
+      <div class="field">
+        <label>1. Công chính (1 ngày = <span class="js-hours-per-day">8</span> tiếng)</label>
+        <div class="quick-grid" id="quickWorkBtns">
+          <button type="button" class="quick-btn" data-val="">Bỏ trống</button>
+          <button type="button" class="quick-btn" data-val="0.5">0,5 công</button>
+          <button type="button" class="quick-btn" data-val="1">1 công</button>
+          <button type="button" class="quick-btn" data-val="1.5">1,5 công</button>
+        </div>
+        <input type="number" id="inputBaseCong" step="0.125" min="0" max="3" placeholder="Để trống hoặc nhập số công (VD: 1, 0.5, 1.5)" />
+      </div>
+
+      <div class="field">
+        <label>2. Số tiếng tăng ca / giờ lẻ (tiếng — có thể bỏ trống)</label>
+        <div class="quick-grid" id="quickOtBtns">
+          <button type="button" class="quick-btn" data-ot="">Bỏ trống</button>
+          <button type="button" class="quick-btn" data-ot="1">+1 tiếng</button>
+          <button type="button" class="quick-btn" data-ot="2">+2 tiếng</button>
+          <button type="button" class="quick-btn" data-ot="3">+3 tiếng</button>
+          <button type="button" class="quick-btn" data-ot="4">+4 tiếng</button>
+          <button type="button" class="quick-btn" data-ot="1.5">+1,5h</button>
+          <button type="button" class="quick-btn" data-ot="2.5">+2,5h</button>
+          <button type="button" class="quick-btn" data-ot="5">+5 tiếng</button>
+        </div>
+        <input type="number" id="inputOtHours" step="0.5" min="0" max="24" placeholder="Để trống hoặc nhập số tiếng tăng ca (VD: 1, 2, 3.5)" />
+      </div>
+
+      <div class="calc-preview" id="cellCalcPreview"></div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" onclick="clearCellInputs()">Xóa trống</button>
+        <button type="button" class="btn btn-primary" onclick="saveCellModal()">💾 Lưu công</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Worker -->
+  <div id="workerModal" class="modal-backdrop" onclick="closeModalIfBackdrop(event, 'workerModal')">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="modal-title" id="workerModalTitle">Thêm thợ / phụ</h3>
+        <button class="close-x" onclick="closeModal('workerModal')">&times;</button>
+      </div>
+
+      <div class="field">
+        <label for="workerNameInput">Họ và tên</label>
+        <input type="text" id="workerNameInput" placeholder="VD: Nguyễn Văn A" />
+      </div>
+
+      <div class="field">
+        <label for="workerRoleInput">Phân loại</label>
+        <select id="workerRoleInput">
+          <option value="thợ">Thợ</option>
+          <option value="phụ">Phụ</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="workerWageInput">Lương / ngày (VNĐ — có thể bỏ trống)</label>
+        <input type="number" id="workerWageInput" step="10000" min="0" placeholder="Để trống hoặc nhập lương/ngày (VD: 600000)" />
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" id="btnDeleteWorker" class="btn btn-danger" style="display:none;" onclick="deleteCurrentWorker()">Xóa</button>
+        <button type="button" class="btn btn-secondary" onclick="closeModal('workerModal')">Hủy</button>
+        <button type="button" class="btn btn-primary" onclick="saveWorkerModal()">Lưu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Settings -->
+  <div id="settingsModal" class="modal-backdrop" onclick="closeModalIfBackdrop(event, 'settingsModal')">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="modal-title">⚙️ Cài đặt tính công</h3>
+        <button class="close-x" onclick="closeModal('settingsModal')">&times;</button>
+      </div>
+
+      <div class="field">
+        <label for="settingHoursPerDay">Số tiếng cho 1 ngày công chuẩn</label>
+        <input type="number" id="settingHoursPerDay" min="1" max="24" step="0.5" />
+      </div>
+
+      <div class="field">
+        <label for="settingOtMultiplier">Hệ số nhân giờ tăng ca</label>
+        <select id="settingOtMultiplier">
+          <option value="1">1.0x (1 tiếng = 1/8 công — như bảng mẫu)</option>
+          <option value="1.5">1.5x (tăng ca ngày thường x1.5)</option>
+          <option value="2">2.0x (tăng ca cuối tuần/lễ x2.0)</option>
+        </select>
+      </div>
+
+      <div id="weekSettingsBlock">
+        <div class="field">
+          <label for="settingWeekName">Tên tuần hiện tại</label>
+          <input type="text" id="settingWeekName" placeholder="VD: TUẦN 1 (01/01 - 07/01)" />
+        </div>
+      </div>
+
+      <div class="modal-actions" style="margin-bottom:10px;">
+        <button type="button" id="btnDeleteWeek" class="btn btn-danger" onclick="deleteCurrentWeek()">Xóa tuần này</button>
+        <button type="button" class="btn btn-primary" onclick="saveSettingsModal()">Lưu cài đặt</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Export & Backup -->
+  <div id="exportModal" class="modal-backdrop" onclick="closeModalIfBackdrop(event, 'exportModal')">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="modal-title">📤 Xuất bảng công &amp; Sao lưu</h3>
+        <button class="close-x" onclick="closeModal('exportModal')">&times;</button>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <button class="btn btn-zalo" style="justify-content:center;padding:12px;" onclick="closeModal('exportModal'); openShareZaloModal();">🔗 Chia sẻ qua Zalo (Chỉ xem — Tự đồng bộ)</button>
+        <button class="btn btn-green" style="justify-content:center;padding:12px;" onclick="closeModal('exportModal'); openGoogleSheetModal();">☁️ Tự động lưu / Đồng bộ Google Sheet</button>
+        <div id="exportWeekActions" style="display:flex;flex-direction:column;gap:8px;">
+          <button class="btn btn-secondary" style="justify-content:center;padding:12px;" onclick="exportCSV()">📊 Xuất file Excel (CSV) tuần này</button>
+          <button class="btn btn-primary" style="justify-content:center;padding:12px;" onclick="copyZaloSummary()">💬 Copy báo cáo lương (dạng chữ) gửi Zalo</button>
+          <button class="btn btn-secondary" style="justify-content:center;padding:12px;" onclick="window.print()">🖨️ In / Lưu PDF bảng công</button>
+          <button class="btn btn-secondary" style="justify-content:center;padding:10px;" onclick="clearCurrentWeekAttendance()">🧹 Xóa trắng ngày công tuần này</button>
+          <hr style="width:100%;border:none;border-top:1px solid #e5e7eb;margin:4px 0;" />
+        </div>
+        <button class="btn btn-secondary" style="justify-content:center;padding:11px;" onclick="exportJSONBackup()">💾 Tải file sao lưu toàn bộ dự án (.json)</button>
+        <label class="btn btn-secondary" style="justify-content:center;padding:11px;cursor:pointer;">
+          📂 Khôi phục từ file sao lưu (.json)
+          <input type="file" accept=".json" style="display:none;" onchange="importJSONBackup(event)" />
+        </label>
+        <button class="btn btn-danger" style="justify-content:center;padding:10px;margin-top:2px;" onclick="resetSampleData()">🔄 Đặt lại dữ liệu mẫu ban đầu</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const AUTHOR_NAME = 'Trần Phạm Thành';
+    const STORAGE_KEY = 'bang_cham_cong_pwa_v6';
+    const LEGACY_KEYS = ['bang_cham_cong_pwa_v5', 'bang_cham_cong_pwa_v4'];
+    const APPS_SCRIPT_CODE = "/**\n * BẢNG CHẤM CÔNG — TỰ ĐỘNG ĐỒNG BỘ GOOGLE SHEETS & CHIA SẺ ZALO CHỈ XEM (v6)\n * Tác giả ứng dụng: Trần Phạm Thành\n *\n * Hướng dẫn triển khai:\n * 1. Mở Google Sheet của bạn -> Tiện ích mở rộng (Extensions) -> Apps Script.\n * 2. Xóa toàn bộ mã cũ, dán toàn bộ đoạn mã này vào rồi nhấn Lưu (Ctrl + S).\n * 3. Nhấn \"Triển khai\" (Deploy) -> \"Tùy chọn triển khai mới\" (New deployment).\n *    (Nếu đã triển khai bản cũ, vào \"Quản lý các tùy chọn triển khai\" -> chọn biểu tượng Bút chì -> Phiên bản mới -> Triển khai để giữ nguyên link cũ).\n * 4. Chọn loại: \"Ứng dụng web\" (Web app).\n *    - Thực thi dưới dạng (Execute as): Tôi (Me)\n *    - Người có quyền truy cập (Who has access): Bất kỳ ai (Anyone)\n * 5. Nhấn Triển khai -> Cấp quyền -> Copy đường link Web App (/exec) dán vào app Bảng Chấm Công.\n */\n\nconst BACKUP_SHEET_NAME = '_BACKUP_APP_DATA';\nconst SUMMARY_SHEET_NAME = 'TONG_HOP_DU_AN';\nconst DAYS_ORDER = [\n  { key: 'cn', label: 'CN' },\n  { key: 't2', label: 'THỨ 2' },\n  { key: 't3', label: 'THỨ 3' },\n  { key: 't4', label: 'THỨ 4' },\n  { key: 't5', label: 'THỨ 5' },\n  { key: 't6', label: 'THỨ 6' },\n  { key: 't7', label: 'THỨ 7' }\n];\n\nfunction sanitizeSheetName(name) {\n  let clean = String(name || 'Sheet')\n    .replace(/[\\[\\]\\*\\/\\\\\\?\\:]/g, '-')\n    .replace(/\\s+/g, ' ')\n    .trim();\n  if (clean.length > 95) clean = clean.substring(0, 95);\n  return clean || 'BangChamCong';\n}\n\nfunction getOrCreateSheet(ss, name) {\n  let sheet = ss.getSheetByName(name);\n  if (!sheet) {\n    sheet = ss.insertSheet(name);\n  }\n  return sheet;\n}\n\nfunction calcDayCong(cell, hpd, mult) {\n  const base = Number(cell && cell.base) || 0;\n  const ot = Number(cell && cell.ot) || 0;\n  return base + (ot / hpd) * mult;\n}\n\nfunction formatDayDisplay(cell) {\n  const base = Number(cell && cell.base) || 0;\n  const ot = Number(cell && cell.ot) || 0;\n  if (base > 0 && ot > 0) return base + ' (+' + ot + 'h)';\n  if (base > 0) return base;\n  if (ot > 0) return ot + ' tiếng';\n  return '';\n}\n\nfunction formatNowVN() {\n  return Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Ho_Chi_Minh', 'HH:mm:ss dd/MM/yyyy');\n}\n\nfunction writeWeekSheet(ss, tabName, proj, week, settings, author) {\n  const hpd = Number(settings && settings.hoursPerDay) || 8;\n  const mult = Number(settings && settings.otMultiplier) || 1;\n  const sheet = getOrCreateSheet(ss, tabName);\n  sheet.clear();\n\n  sheet.getRange('A1:N1').merge()\n    .setValue('BẢNG CHẤM CÔNG ' + String(week.name || '').toUpperCase())\n    .setFontSize(16).setFontWeight('bold').setFontColor('#b71c1c')\n    .setHorizontalAlignment('center').setVerticalAlignment('middle');\n  sheet.setRowHeight(1, 34);\n\n  sheet.getRange('A2:J2').merge()\n    .setValue('DỰ ÁN: ' + String(proj.name || '').toUpperCase() + (proj.note ? ' — ' + proj.note : ''))\n    .setFontSize(11).setFontWeight('bold').setFontColor('#111827');\n\n  sheet.getRange('K2:N2').merge()\n    .setValue('1 ngày = ' + hpd + ' tiếng | Hệ số TC: ' + mult + 'x | Tác giả: ' + (author || 'Trần Phạm Thành'))\n    .setFontSize(9).setFontColor('#4b5563').setHorizontalAlignment('right');\n\n  sheet.getRange('A4:A5').merge().setValue('STT');\n  sheet.getRange('B4:B5').merge().setValue('HỌ TÊN');\n  sheet.getRange('C4:C5').merge().setValue('Thợ/phụ');\n  sheet.getRange('D4:J4').merge().setValue('THỨ / NGÀY');\n  for (let i = 0; i < DAYS_ORDER.length; i++) {\n    sheet.getRange(5, 4 + i).setValue(DAYS_ORDER[i].label);\n  }\n  sheet.getRange('K4:K5').merge().setValue('TĂNG CA\\n(GIỜ)');\n  sheet.getRange('L4:L5').merge().setValue('TỔNG\\nCÔNG');\n  sheet.getRange('M4:M5').merge().setValue('LƯƠNG/NGÀY');\n  sheet.getRange('N4:N5').merge().setValue('TỔNG LƯƠNG');\n\n  sheet.getRange('A4:N5')\n    .setBackground('#fce5cd')\n    .setFontWeight('bold')\n    .setFontColor('#111827')\n    .setHorizontalAlignment('center')\n    .setVerticalAlignment('middle')\n    .setWrap(true)\n    .setBorder(true, true, true, true, true, true, '#333333', SpreadsheetApp.BorderStyle.SOLID);\n\n  const workers = Array.isArray(week.workers) ? week.workers : [];\n  const startRow = 6;\n  let sumOT = 0;\n  let sumCong = 0;\n  let sumSalary = 0;\n  let anyWage = false;\n\n  const rowsData = [];\n  for (let idx = 0; idx < workers.length; idx++) {\n    const w = workers[idx];\n    let wCong = 0;\n    let wOT = 0;\n    const dayVals = [];\n    for (let d = 0; d < DAYS_ORDER.length; d++) {\n      const cell = (w.days && w.days[DAYS_ORDER[d].key]) || { base: 0, ot: 0 };\n      wOT += Number(cell.ot) || 0;\n      wCong += calcDayCong(cell, hpd, mult);\n      dayVals.push(formatDayDisplay(cell));\n    }\n    const wageNum = (w.wage !== '' && w.wage !== null && w.wage !== undefined && Number(w.wage) > 0) ? Number(w.wage) : '';\n    const salaryNum = (wageNum !== '' && wCong > 0) ? Math.round(wCong * wageNum) : '';\n\n    sumOT += wOT;\n    sumCong += wCong;\n    if (wageNum !== '') {\n      anyWage = true;\n      sumSalary += (wCong * wageNum);\n    }\n\n    rowsData.push([\n      idx + 1,\n      w.name || '',\n      w.role || '',\n      ...dayVals,\n      wOT > 0 ? Math.round(wOT * 1000) / 1000 : '',\n      wCong > 0 ? Math.round(wCong * 1000) / 1000 : '',\n      wageNum,\n      salaryNum\n    ]);\n  }\n\n  if (rowsData.length > 0) {\n    const dataRange = sheet.getRange(startRow, 1, rowsData.length, 14);\n    dataRange.setValues(rowsData)\n      .setVerticalAlignment('middle')\n      .setBorder(true, true, true, true, true, true, '#666666', SpreadsheetApp.BorderStyle.SOLID);\n\n    sheet.getRange(startRow, 1, rowsData.length, 1).setHorizontalAlignment('center');\n    sheet.getRange(startRow, 2, rowsData.length, 1).setHorizontalAlignment('left').setFontWeight('bold');\n    sheet.getRange(startRow, 3, rowsData.length, 10).setHorizontalAlignment('center');\n    sheet.getRange(startRow, 13, rowsData.length, 2)\n      .setHorizontalAlignment('right')\n      .setNumberFormat('#,##0 \"đ\"');\n    sheet.getRange(startRow, 14, rowsData.length, 1).setFontWeight('bold').setFontColor('#b71c1c');\n  }\n\n  const totalRow = startRow + Math.max(rowsData.length, 1) + 1;\n  sheet.getRange(totalRow, 1, 1, 10).merge()\n    .setValue('TỔNG CỘNG TUẦN')\n    .setHorizontalAlignment('right')\n    .setFontWeight('bold')\n    .setFontColor('#b71c1c');\n\n  sheet.getRange(totalRow, 11).setValue(sumOT > 0 ? Math.round(sumOT * 1000) / 1000 : '').setHorizontalAlignment('center').setFontWeight('bold').setFontColor('#1d4ed8');\n  sheet.getRange(totalRow, 12).setValue(sumCong > 0 ? Math.round(sumCong * 1000) / 1000 : '').setHorizontalAlignment('center').setFontWeight('bold');\n  sheet.getRange(totalRow, 14)\n    .setValue((anyWage && sumSalary > 0) ? Math.round(sumSalary) : '')\n    .setHorizontalAlignment('right')\n    .setNumberFormat('#,##0 \"đ\"')\n    .setFontWeight('bold')\n    .setFontColor('#b71c1c');\n\n  sheet.getRange(totalRow, 1, 1, 14)\n    .setBackground('#fff7ed')\n    .setBorder(true, true, true, true, true, true, '#333333', SpreadsheetApp.BorderStyle.SOLID);\n\n  sheet.getRange(totalRow + 2, 1, 1, 14).merge()\n    .setValue('Đồng bộ tự động từ App Bảng Chấm Công lúc: ' + formatNowVN())\n    .setFontSize(9).setFontStyle('italic').setFontColor('#6b7280');\n\n  sheet.setColumnWidth(1, 45);\n  sheet.setColumnWidth(2, 170);\n  sheet.setColumnWidth(3, 75);\n  for (let c = 4; c <= 10; c++) sheet.setColumnWidth(c, 80);\n  sheet.setColumnWidth(11, 88);\n  sheet.setColumnWidth(12, 85);\n  sheet.setColumnWidth(13, 120);\n  sheet.setColumnWidth(14, 135);\n\n  return { sumOT, sumCong, sumSalary: anyWage ? sumSalary : 0 };\n}\n\nfunction writeSummarySheet(ss, summaryRows, author) {\n  const sheet = getOrCreateSheet(ss, SUMMARY_SHEET_NAME);\n  sheet.clear();\n\n  sheet.getRange('A1:G1').merge()\n    .setValue('TỔNG HỢP BẢNG CHẤM CÔNG CÁC DỰ ÁN CÔNG TRÌNH')\n    .setFontSize(15).setFontWeight('bold').setFontColor('#b71c1c')\n    .setHorizontalAlignment('center').setVerticalAlignment('middle');\n  sheet.setRowHeight(1, 34);\n\n  sheet.getRange('A2:G2').merge()\n    .setValue('Tác giả app: ' + (author || 'Trần Phạm Thành') + ' | Cập nhật lần cuối: ' + formatNowVN())\n    .setFontSize(10).setFontColor('#4b5563').setHorizontalAlignment('center');\n\n  const headers = [['STT', 'DỰ ÁN CÔNG TRÌNH', 'GHI CHÚ', 'SỐ TUẦN', 'TỔNG TĂNG CA (GIỜ)', 'TỔNG CÔNG', 'TỔNG LƯƠNG']];\n  sheet.getRange('A4:G4').setValues(headers)\n    .setBackground('#fce5cd').setFontWeight('bold')\n    .setHorizontalAlignment('center').setVerticalAlignment('middle')\n    .setBorder(true, true, true, true, true, true, '#333333', SpreadsheetApp.BorderStyle.SOLID);\n\n  if (summaryRows.length > 0) {\n    sheet.getRange(5, 1, summaryRows.length, 7).setValues(summaryRows)\n      .setVerticalAlignment('middle')\n      .setBorder(true, true, true, true, true, true, '#666666', SpreadsheetApp.BorderStyle.SOLID);\n    sheet.getRange(5, 1, summaryRows.length, 1).setHorizontalAlignment('center');\n    sheet.getRange(5, 2, summaryRows.length, 1).setFontWeight('bold');\n    sheet.getRange(5, 4, summaryRows.length, 3).setHorizontalAlignment('center');\n    sheet.getRange(5, 7, summaryRows.length, 1).setHorizontalAlignment('right').setNumberFormat('#,##0 \"đ\"').setFontWeight('bold').setFontColor('#b71c1c');\n  }\n\n  sheet.setColumnWidth(1, 50);\n  sheet.setColumnWidth(2, 220);\n  sheet.setColumnWidth(3, 220);\n  sheet.setColumnWidth(4, 85);\n  sheet.setColumnWidth(5, 140);\n  sheet.setColumnWidth(6, 100);\n  sheet.setColumnWidth(7, 145);\n\n  ss.setActiveSheet(sheet);\n  ss.moveActiveSheet(1);\n}\n\nfunction saveBackupJson(ss, rawJson, updatedAtStr) {\n  const sheet = getOrCreateSheet(ss, BACKUP_SHEET_NAME);\n  sheet.clear();\n  const chunkSize = 40000;\n  const rows = [];\n  for (let i = 0; i < rawJson.length; i += chunkSize) {\n    rows.push([rawJson.substring(i, i + chunkSize)]);\n  }\n  if (rows.length > 0) {\n    sheet.getRange(1, 1, rows.length, 1).setValues(rows);\n  }\n  sheet.getRange('B1').setValue(updatedAtStr || formatNowVN());\n  if (!sheet.isSheetHidden()) {\n    sheet.hideSheet();\n  }\n}\n\nfunction readBackupPayload(ss) {\n  const sheet = ss.getSheetByName(BACKUP_SHEET_NAME);\n  if (!sheet) return null;\n  const lastRow = sheet.getLastRow();\n  if (lastRow < 1) return null;\n  const vals = sheet.getRange(1, 1, lastRow, 1).getValues();\n  const raw = vals.map(r => r[0]).join('');\n  if (!raw) return null;\n  const updatedAt = String(sheet.getRange('B1').getValue() || '');\n  return { data: JSON.parse(raw), updatedAt };\n}\n\nfunction jsonResponse(obj) {\n  return ContentService\n    .createTextOutput(JSON.stringify(obj))\n    .setMimeType(ContentService.MimeType.JSON);\n}\n\nfunction doGet(e) {\n  try {\n    const params = (e && e.parameter) || {};\n    const action = params.action || 'ping';\n    const ss = SpreadsheetApp.getActiveSpreadsheet();\n\n    // Read-only live view endpoint (used by Zalo shared link)\n    if (action === 'view') {\n      const backup = readBackupPayload(ss);\n      if (!backup || !backup.data) {\n        return jsonResponse({ status: 'empty', message: 'Ứng dụng chủ chưa đồng bộ dữ liệu lên Google Sheet.' });\n      }\n      const dataCopy = backup.data;\n      const projectId = params.projectId || '';\n      if (projectId && Array.isArray(dataCopy.projects)) {\n        const matched = dataCopy.projects.filter(p => p.id === projectId);\n        if (matched.length > 0) {\n          dataCopy.projects = matched;\n        }\n      }\n      return jsonResponse({\n        status: 'ok',\n        readOnly: true,\n        data: dataCopy,\n        updatedAt: backup.updatedAt,\n        sheetName: ss.getName()\n      });\n    }\n\n    if (action === 'restore') {\n      const backup = readBackupPayload(ss);\n      if (!backup || !backup.data) {\n        return jsonResponse({ status: 'empty', message: 'Chưa có dữ liệu sao lưu trên Google Sheet.' });\n      }\n      return jsonResponse({\n        status: 'ok',\n        data: backup.data,\n        updatedAt: backup.updatedAt,\n        sheetName: ss.getName()\n      });\n    }\n\n    return jsonResponse({\n      status: 'ok',\n      message: 'Kết nối Google Sheet thành công!',\n      sheetName: ss.getName(),\n      sheetUrl: ss.getUrl()\n    });\n  } catch (err) {\n    return jsonResponse({ status: 'error', message: String(err) });\n  }\n}\n\nfunction doPost(e) {\n  try {\n    const rawBody = e && e.postData && e.postData.contents ? e.postData.contents : '{}';\n    const payload = JSON.parse(rawBody);\n    const data = payload.data || payload;\n    const author = payload.author || 'Trần Phạm Thành';\n    const ss = SpreadsheetApp.getActiveSpreadsheet();\n\n    const projects = Array.isArray(data.projects) ? data.projects : [];\n    const settings = data.settings || { hoursPerDay: 8, otMultiplier: 1 };\n\n    const summaryRows = [];\n    let syncedTabs = 0;\n\n    for (let p = 0; p < projects.length; p++) {\n      const proj = projects[p];\n      const weeks = Array.isArray(proj.weeks) ? proj.weeks : [];\n      let pOT = 0, pCong = 0, pSalary = 0;\n\n      for (let w = 0; w < weeks.length; w++) {\n        const week = weeks[w];\n        const tabName = sanitizeSheetName((proj.name || ('DuAn' + (p + 1))) + ' - ' + (week.name || ('Tuan ' + (w + 1))));\n        const res = writeWeekSheet(ss, tabName, proj, week, settings, author);\n        pOT += res.sumOT;\n        pCong += res.sumCong;\n        pSalary += res.sumSalary;\n        syncedTabs++;\n      }\n\n      summaryRows.push([\n        p + 1,\n        proj.name || '',\n        proj.note || '',\n        weeks.length,\n        pOT > 0 ? Math.round(pOT * 1000) / 1000 : '',\n        pCong > 0 ? Math.round(pCong * 1000) / 1000 : '',\n        pSalary > 0 ? Math.round(pSalary) : ''\n      ]);\n    }\n\n    const updatedAtStr = formatNowVN();\n    writeSummarySheet(ss, summaryRows, author);\n    saveBackupJson(ss, JSON.stringify(data), updatedAtStr);\n\n    return jsonResponse({\n      status: 'ok',\n      message: 'Đã lưu ' + syncedTabs + ' bảng tuần lên Google Sheet!',\n      sheetName: ss.getName(),\n      sheetUrl: ss.getUrl(),\n      updatedAt: updatedAtStr\n    });\n  } catch (err) {\n    return jsonResponse({ status: 'error', message: String(err) });\n  }\n}\n";
+
+    // Detect Shared Read-Only Viewer Mode from URL parameters
+    const URL_PARAMS = new URLSearchParams(window.location.search);
+    const IS_READONLY = URL_PARAMS.get('mode') === 'view';
+    const SHARED_SYNC_URL = (URL_PARAMS.get('sync') || '').trim();
+    const SHARED_PROJECT_ID = (URL_PARAMS.get('project') || '').trim();
+
+    const DAYS = [
+      { key: 'cn', label: 'CN' },
+      { key: 't2', label: 'THỨ 2' },
+      { key: 't3', label: 'THỨ 3' },
+      { key: 't4', label: 'THỨ 4' },
+      { key: 't5', label: 'THỨ 5' },
+      { key: 't6', label: 'THỨ 6' },
+      { key: 't7', label: 'THỨ 7' }
+    ];
+
+    function createEmptyDays() {
+      const obj = {};
+      DAYS.forEach(d => { obj[d.key] = { base: 0, ot: 0 }; });
+      return obj;
+    }
+
+    function createDefaultWorkers() {
+      return [
+        { id: 'w-1-' + Date.now(), name: 'Nguyễn Văn A', role: 'thợ', wage: '', days: createEmptyDays() },
+        { id: 'w-2-' + Date.now(), name: 'Nguyễn Văn C', role: 'thợ', wage: '', days: createEmptyDays() },
+        { id: 'w-3-' + Date.now(), name: 'Nguyễn Thị A', role: 'phụ', wage: '', days: createEmptyDays() }
+      ];
+    }
+
+    function createDefaultGoogleSheetConfig() {
+      return {
+        url: '',
+        autoSync: true,
+        lastSyncAt: '',
+        lastSheetName: '',
+        lastSheetUrl: '',
+        pendingSync: false,
+        customAppBaseUrl: ''
+      };
+    }
+
+    function createDefaultData() {
+      return {
+        settings: {
+          hoursPerDay: 8,
+          otMultiplier: 1.0,
+          viewMode: 'table'
+        },
+        googleSheet: createDefaultGoogleSheetConfig(),
+        screen: 'projects',
+        activeProjectId: 'proj-1',
+        projects: [
+          {
+            id: 'proj-1',
+            name: 'Công trình Tân Phú',
+            note: 'Dự án công trình mẫu — nhấn vào để chấm công theo tuần',
+            activeWeekId: 'week-1',
+            weeks: [
+              {
+                id: 'week-1',
+                name: 'TUẦN 1',
+                workers: [
+                  { id: 'w-1', name: 'Nguyễn Văn A', role: 'thợ', wage: '', days: createEmptyDays() },
+                  { id: 'w-2', name: 'Nguyễn Văn C', role: 'thợ', wage: '', days: createEmptyDays() },
+                  { id: 'w-3', name: 'Nguyễn Thị A', role: 'phụ', wage: '', days: createEmptyDays() }
+                ]
+              }
+            ]
+          }
+        ]
+      };
+    }
+
+    let state = IS_READONLY ? createDefaultData() : loadState();
+    let editingProjectId = null;
+    let editingCell = null;
+    let editingWorkerId = null;
+    let autoSyncTimer = null;
+    let isSyncingNow = false;
+    let viewerPollTimer = null;
+    let viewerLoadedOnce = false;
+    let viewerLastHash = '';
+
+    function loadState() {
+      try {
+        let raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          for (let i = 0; i < LEGACY_KEYS.length; i++) {
+            raw = localStorage.getItem(LEGACY_KEYS[i]);
+            if (raw) break;
+          }
+        }
+        if (!raw) return createDefaultData();
+        const parsed = JSON.parse(raw);
+        if (!parsed.projects || !parsed.projects.length) return createDefaultData();
+        if (!parsed.googleSheet) {
+          parsed.googleSheet = createDefaultGoogleSheetConfig();
+        }
+        return parsed;
+      } catch (e) {
+        return createDefaultData();
+      }
+    }
+
+    function persistLocalOnly() {
+      if (IS_READONLY) return;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function saveState(skipAutoSync = false) {
+      if (IS_READONLY) return;
+      persistLocalOnly();
+      if (!skipAutoSync && state.googleSheet && state.googleSheet.url && state.googleSheet.autoSync) {
+        state.googleSheet.pendingSync = true;
+        persistLocalOnly();
+        scheduleAutoSync();
+      }
+    }
+
+    function scheduleAutoSync() {
+      if (IS_READONLY) return;
+      if (!state.googleSheet || !state.googleSheet.url || !state.googleSheet.autoSync) return;
+      if (!navigator.onLine) {
+        updateSyncIndicator('pending', '⏳ Đang ngoại tuyến — sẽ tự lưu lên Google Sheet khi có mạng');
+        return;
+      }
+      updateSyncIndicator('pending', '⏳ Đang chờ tự động lưu lên Google Sheet...');
+      clearTimeout(autoSyncTimer);
+      autoSyncTimer = setTimeout(() => {
+        syncToGoogleSheet({ silent: true });
+      }, 1800);
+    }
+
+    function updateSyncIndicator(status, text) {
+      if (IS_READONLY) return;
+      const strip = document.getElementById('syncStrip');
+      const label = document.getElementById('syncStripText');
+      const topBtn = document.getElementById('btnTopSheet');
+      const gs = state.googleSheet || createDefaultGoogleSheetConfig();
+
+      if (!gs.url) {
+        strip.classList.remove('show', 'syncing', 'pending', 'error');
+        topBtn.classList.remove('sheet-connected');
+        topBtn.textContent = '☁️ Sheet';
+        return;
+      }
+
+      topBtn.classList.add('sheet-connected');
+      topBtn.textContent = status === 'syncing' ? '⏳ Sheet' : '☁️ Sheet ✓';
+      strip.classList.add('show');
+      strip.classList.remove('syncing', 'pending', 'error');
+      if (status === 'syncing') strip.classList.add('syncing');
+      else if (status === 'pending') strip.classList.add('pending');
+      else if (status === 'error') strip.classList.add('error');
+
+      if (text) {
+        label.textContent = text;
+      } else if (gs.pendingSync) {
+        label.textContent = '⏳ Có thay đổi chưa lưu lên Google Sheet';
+      } else if (gs.lastSyncAt) {
+        label.textContent = `☁️ Đã đồng bộ Google Sheet & Link Zalo (${gs.lastSyncAt})`;
+      } else {
+        label.textContent = '☁️ Đã kết nối Google Sheet (bật tự động lưu)';
+      }
+    }
+
+    function formatNowVN() {
+      const d = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
+    }
+
+    async function syncToGoogleSheet({ silent = false } = {}) {
+      if (IS_READONLY) return false;
+      const gs = state.googleSheet;
+      if (!gs || !gs.url) {
+        if (!silent) {
+          showToast('Vui lòng dán link Google Apps Script trước!');
+          openGoogleSheetModal();
+        }
+        return false;
+      }
+
+      if (!navigator.onLine) {
+        gs.pendingSync = true;
+        persistLocalOnly();
+        updateSyncIndicator('pending', '⏳ Không có mạng — sẽ tự động lưu khi có mạng lại');
+        if (!silent) showToast('Đang ngoại tuyến, sẽ tự lưu khi có mạng!');
+        return false;
+      }
+
+      if (isSyncingNow) return false;
+      isSyncingNow = true;
+      updateSyncIndicator('syncing', '🔄 Đang tự động lưu lên Google Sheet & cập nhật Link Zalo...');
+
+      const payload = {
+        author: AUTHOR_NAME,
+        data: {
+          settings: state.settings,
+          projects: state.projects
+        }
+      };
+
+      try {
+        let resJson = null;
+        try {
+          const resp = await fetch(gs.url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(payload)
+          });
+          if (resp.ok) {
+            const txt = await resp.text();
+            try { resJson = JSON.parse(txt); } catch (_) { resJson = { status: 'ok' }; }
+          } else {
+            throw new Error('HTTP ' + resp.status);
+          }
+        } catch (corsErr) {
+          await fetch(gs.url, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(payload)
+          });
+          resJson = { status: 'ok', message: 'Đã gửi dữ liệu lên Google Sheet!' };
+        }
+
+        if (resJson && resJson.status === 'error') {
+          throw new Error(resJson.message || 'Lỗi từ Google Apps Script');
+        }
+
+        gs.pendingSync = false;
+        gs.lastSyncAt = (resJson && resJson.updatedAt) ? resJson.updatedAt : formatNowVN();
+        if (resJson && resJson.sheetName) gs.lastSheetName = resJson.sheetName;
+        if (resJson && resJson.sheetUrl) gs.lastSheetUrl = resJson.sheetUrl;
+        persistLocalOnly();
+
+        const sheetLabel = gs.lastSheetName ? ` [${gs.lastSheetName}]` : '';
+        updateSyncIndicator('ok', `✅ Đã đồng bộ${sheetLabel} lúc ${gs.lastSyncAt}`);
+        refreshGoogleSheetModalStatus();
+        if (!silent) showToast(resJson.message || 'Đã lưu lên Google Sheet thành công!');
+        return true;
+      } catch (err) {
+        gs.pendingSync = true;
+        persistLocalOnly();
+        updateSyncIndicator('error', '⚠️ Lỗi lưu Google Sheet — nhấn "Lưu ngay" để thử lại');
+        if (!silent) showToast('Lỗi lưu Google Sheet: ' + (err.message || 'Kiểm tra lại link /exec'));
+        return false;
+      } finally {
+        isSyncingNow = false;
+      }
+    }
+
+    // =========================================================================
+    // LIVE READ-ONLY VIEWER ENGINE (Runs when opened via Zalo Share Link)
+    // =========================================================================
+    function initReadOnlyViewer() {
+      document.body.classList.add('readonly-mode');
+      document.getElementById('readonlyBanner').classList.add('show');
+      document.getElementById('btnViewerRefreshTop').style.display = 'inline-flex';
+      document.getElementById('btnViewerPrintTop').style.display = 'inline-flex';
+      document.getElementById('btnViewerExportCsv').style.display = 'inline-flex';
+      document.getElementById('projectsHeroDesc').textContent = 'Chạm vào công trình để xem chi tiết bảng chấm công & lương theo tuần (Chỉ xem)';
+      document.getElementById('thDaysHeader').textContent = 'THỨ / NGÀY (Chế độ chỉ xem theo dõi)';
+      document.getElementById('detailHelperNote').textContent = 'Chế độ chỉ xem theo dõi • Dữ liệu tự động đồng bộ trực tiếp từ ứng dụng chủ của Trần Phạm Thành.';
+
+      document.getElementById('projectsScreen').style.display = 'none';
+      document.getElementById('projectDetailScreen').style.display = 'none';
+      document.getElementById('viewerLoadingScreen').style.display = 'block';
+
+      if (!SHARED_SYNC_URL) {
+        document.getElementById('viewerLoadingTitle').textContent = '⚠️ Link chia sẻ chưa hợp lệ';
+        document.getElementById('viewerLoadingDesc').textContent = 'Đường link thiếu nguồn đồng bộ Google Sheet. Vui lòng yêu cầu người gửi kết nối Google Sheet và chia sẻ lại link mới.';
+        document.getElementById('readonlySubText').textContent = 'Link thiếu nguồn đồng bộ';
+        return;
+      }
+
+      fetchSharedLiveData(false);
+
+      // Auto-sync live every 25 seconds from master app (via Google Sheet)
+      viewerPollTimer = setInterval(() => {
+        if (!document.hidden && navigator.onLine) {
+          fetchSharedLiveData(true);
+        }
+      }, 25000);
+
+      // Instant refresh when viewer switches back to Zalo / Browser tab
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && navigator.onLine) {
+          fetchSharedLiveData(true);
+        }
+      });
+    }
+
+    async function fetchSharedLiveData(isBackground = false) {
+      if (!IS_READONLY || !SHARED_SYNC_URL) return;
+      const subEl = document.getElementById('readonlySubText');
+      if (!isBackground) {
+        subEl.textContent = '🔄 Đang tải dữ liệu mới nhất từ ứng dụng chủ...';
+      }
+
+      try {
+        const sep = SHARED_SYNC_URL.includes('?') ? '&' : '?';
+        let fetchUrl = `${SHARED_SYNC_URL}${sep}action=view&_t=${Date.now()}`;
+        if (SHARED_PROJECT_ID) {
+          fetchUrl += `&projectId=${encodeURIComponent(SHARED_PROJECT_ID)}`;
+        }
+
+        let resp = await fetch(fetchUrl, { cache: 'no-store' });
+        let json = await resp.json();
+
+        // Backward compatibility if owner is still using Apps Script v5 (which only has action=restore)
+        if (json && json.status === 'ok' && !json.data) {
+          const fallbackUrl = `${SHARED_SYNC_URL}${sep}action=restore&_t=${Date.now()}`;
+          resp = await fetch(fallbackUrl, { cache: 'no-store' });
+          json = await resp.json();
+        }
+
+        if (!json || json.status !== 'ok' || !json.data || !Array.isArray(json.data.projects)) {
+          throw new Error((json && json.message) || 'Ứng dụng chủ chưa đồng bộ dữ liệu.');
+        }
+
+        let incomingProjects = json.data.projects;
+        if (SHARED_PROJECT_ID) {
+          const filtered = incomingProjects.filter(p => p.id === SHARED_PROJECT_ID);
+          if (filtered.length > 0) incomingProjects = filtered;
+        }
+
+        if (!incomingProjects.length) {
+          throw new Error('Không tìm thấy dữ liệu công trình được chia sẻ.');
+        }
+
+        // Preserve viewer's currently selected project, week, and viewMode during background refreshes
+        const prevScreen = viewerLoadedOnce ? state.screen : (SHARED_PROJECT_ID ? 'detail' : 'projects');
+        const prevProjId = viewerLoadedOnce ? state.activeProjectId : incomingProjects[0].id;
+        const prevViewMode = (state.settings && state.settings.viewMode) || 'table';
+        const prevWeekMap = {};
+        if (viewerLoadedOnce && state.projects) {
+          state.projects.forEach(p => { prevWeekMap[p.id] = p.activeWeekId; });
+        }
+
+        const newHash = JSON.stringify(incomingProjects) + JSON.stringify(json.data.settings || {});
+        const dataChanged = viewerLoadedOnce && (newHash !== viewerLastHash);
+        viewerLastHash = newHash;
+
+        // Restore active week selection per project
+        incomingProjects.forEach(p => {
+          if (prevWeekMap[p.id] && p.weeks && p.weeks.some(w => w.id === prevWeekMap[p.id])) {
+            p.activeWeekId = prevWeekMap[p.id];
+          } else if (p.weeks && p.weeks.length && !p.activeWeekId) {
+            p.activeWeekId = p.weeks[0].id;
+          }
+        });
+
+        state.settings = Object.assign({ hoursPerDay: 8, otMultiplier: 1 }, json.data.settings || {}, { viewMode: prevViewMode });
+        state.projects = incomingProjects;
+        state.activeProjectId = incomingProjects.some(p => p.id === prevProjId) ? prevProjId : incomingProjects[0].id;
+        state.screen = SHARED_PROJECT_ID ? 'detail' : prevScreen;
+
+        viewerLoadedOnce = true;
+        document.getElementById('viewerLoadingScreen').style.display = 'none';
+        render();
+
+        const serverTime = json.updatedAt ? `Chủ app lưu lúc: ${json.updatedAt}` : `Đã tải lúc: ${formatNowVN()}`;
+        subEl.textContent = `✅ Tự đồng bộ mỗi 25 giây • ${serverTime}`;
+
+        if (dataChanged) {
+          showToast('🔄 Dữ liệu vừa được cập nhật mới từ ứng dụng chủ!');
+        } else if (!isBackground) {
+          showToast('✅ Đã cập nhật số liệu mới nhất!');
+        }
+      } catch (err) {
+        if (!viewerLoadedOnce) {
+          document.getElementById('viewerLoadingTitle').textContent = '⚠️ Không tải được bảng chấm công';
+          document.getElementById('viewerLoadingDesc').textContent = (err && err.message) || 'Kiểm tra kết nối mạng hoặc quyền "Bất kỳ ai (Anyone)" trên Google Apps Script.';
+          document.getElementById('btnViewerRetry').style.display = 'inline-flex';
+        }
+        subEl.textContent = '⚠️ Chưa kết nối được — bấm "Làm mới" để thử lại';
+      }
+    }
+
+    // =========================================================================
+    // SHARE VIA ZALO (OWNER MODE)
+    // =========================================================================
+    function getEffectiveAppBaseUrl() {
+      const gs = state.googleSheet || createDefaultGoogleSheetConfig();
+      if (window.location.protocol === 'https:' || window.location.protocol === 'http:') {
+        // Strip query & hash
+        return window.location.origin + window.location.pathname;
+      }
+      return (gs.customAppBaseUrl || '').trim();
+    }
+
+    function openShareZaloModal() {
+      if (IS_READONLY) return;
+      const gs = state.googleSheet || createDefaultGoogleSheetConfig();
+      const hasSheet = !!(gs.url && gs.url.trim());
+
+      document.getElementById('shareSyncWarning').style.display = hasSheet ? 'none' : 'block';
+      document.getElementById('shareSyncReady').style.display = hasSheet ? 'block' : 'none';
+
+      // Populate scope dropdown
+      const scopeSel = document.getElementById('shareScopeSelect');
+      scopeSel.innerHTML = '';
+      const activeProj = getActiveProject();
+      state.projects.forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = `🏗️ Chỉ dự án: ${p.name}`;
+        scopeSel.appendChild(opt);
+      });
+      const allOpt = document.createElement('option');
+      allOpt.value = '__ALL__';
+      allOpt.textContent = `📁 Toàn bộ các dự án công trình (${state.projects.length} dự án)`;
+      scopeSel.appendChild(allOpt);
+
+      // Default to current project if inside detail view, otherwise all projects (or first project if only 1)
+      if (state.screen === 'detail' && activeProj) {
+        scopeSel.value = activeProj.id;
+      } else if (state.projects.length === 1) {
+        scopeSel.value = state.projects[0].id;
+      } else {
+        scopeSel.value = '__ALL__';
+      }
+
+      const baseInput = document.getElementById('shareBaseUrlInput');
+      const autoBase = getEffectiveAppBaseUrl();
+      baseInput.value = autoBase;
+      // Hide manual base URL input if already running on valid HTTPS host, keep visible if file:// or localhost
+      const isHttpsLive = window.location.protocol === 'https:' && !window.location.hostname.includes('localhost');
+      document.getElementById('shareBaseUrlField').style.display = isHttpsLive ? 'none' : 'block';
+
+      updateShareLinkPreview();
+      openModal('shareZaloModal');
+    }
+
+    function onShareBaseUrlInput() {
+      const val = document.getElementById('shareBaseUrlInput').value.trim();
+      state.googleSheet.customAppBaseUrl = val;
+      persistLocalOnly();
+      updateShareLinkPreview();
+    }
+
+    function buildLiveShareUrl() {
+      const gs = state.googleSheet || createDefaultGoogleSheetConfig();
+      if (!gs.url) return '';
+      let baseUrl = document.getElementById('shareBaseUrlInput').value.trim() || getEffectiveAppBaseUrl();
+      if (!baseUrl) return '';
+      baseUrl = baseUrl.split('?')[0].split('#')[0];
+
+      const scope = document.getElementById('shareScopeSelect').value;
+      const params = new URLSearchParams();
+      params.set('mode', 'view');
+      params.set('sync', gs.url.trim());
+      if (scope && scope !== '__ALL__') {
+        params.set('project', scope);
+      }
+      return `${baseUrl}?${params.toString()}`;
+    }
+
+    function getShareScopeTitle() {
+      const scope = document.getElementById('shareScopeSelect').value;
+      if (scope === '__ALL__') {
+        return `Tất cả dự án công trình (${state.projects.length} dự án)`;
+      }
+      const p = state.projects.find(x => x.id === scope);
+      return p ? p.name : 'Bảng Chấm Công';
+    }
+
+    function updateShareLinkPreview() {
+      const box = document.getElementById('shareLinkPreview');
+      const url = buildLiveShareUrl();
+      if (!state.googleSheet || !state.googleSheet.url) {
+        box.textContent = 'Cần kết nối Google Sheet trước để tạo link tự đồng bộ.';
+        return;
+      }
+      if (!url) {
+        box.textContent = 'Vui lòng nhập đường link HTTPS của app (VD: https://ten-app.netlify.app).';
+        return;
+      }
+      box.textContent = url;
+    }
+
+    function buildZaloShareMessage(shareUrl) {
+      const scopeTitle = getShareScopeTitle();
+      return [
+        `👁️ THEO DÕI BẢNG CHẤM CÔNG (CHỈ XEM)`,
+        `🏗️ ${scopeTitle}`,
+        `🔄 Dữ liệu tự động cập nhật trực tiếp mỗi khi nhập công mới.`,
+        `👉 Nhấn vào link để xem:`,
+        shareUrl,
+        `— Bảng Chấm Công (${AUTHOR_NAME})`
+      ].join('\n');
+    }
+
+    async function ensureSyncedAndGetShareUrl() {
+      if (!state.googleSheet || !state.googleSheet.url) {
+        showToast('Vui lòng kết nối Google Sheet trước để bật tự đồng bộ!');
+        closeModal('shareZaloModal');
+        openGoogleSheetModal();
+        return null;
+      }
+      const shareUrl = buildLiveShareUrl();
+      if (!shareUrl) {
+        showToast('Vui lòng nhập đường link web HTTPS của ứng dụng!');
+        document.getElementById('shareBaseUrlField').style.display = 'block';
+        document.getElementById('shareBaseUrlInput').focus();
+        return null;
+      }
+      // Push latest changes immediately so recipient sees up-to-date data right away
+      showToast('Đang đồng bộ số liệu mới nhất...');
+      await syncToGoogleSheet({ silent: true });
+      return shareUrl;
+    }
+
+    async function shareLiveLinkViaZalo() {
+      const shareUrl = await ensureSyncedAndGetShareUrl();
+      if (!shareUrl) return;
+      const msg = buildZaloShareMessage(shareUrl);
+
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title: `Bảng Chấm Công — ${getShareScopeTitle()}`,
+            text: msg
+          });
+          showToast('Đã mở chia sẻ! Chọn Zalo để gửi.');
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+
+      // Fallback if Web Share API is unavailable: copy message + link
+      copyTextToClipboard(msg, 'Đã copy tin nhắn & link! Mở Zalo và dán gửi ngay.');
+    }
+
+    async function copyLiveShareMessage() {
+      const shareUrl = await ensureSyncedAndGetShareUrl();
+      if (!shareUrl) return;
+      const msg = buildZaloShareMessage(shareUrl);
+      copyTextToClipboard(msg, 'Đã copy tin nhắn & link! Dán vào Zalo ngay.');
+    }
+
+    async function copyOnlyShareLink() {
+      const shareUrl = await ensureSyncedAndGetShareUrl();
+      if (!shareUrl) return;
+      copyTextToClipboard(shareUrl, 'Đã copy link chỉ xem! Dán vào Zalo ngay.');
+    }
+
+    async function previewSharedLink() {
+      const shareUrl = await ensureSyncedAndGetShareUrl();
+      if (!shareUrl) return;
+      window.open(shareUrl, '_blank', 'noopener');
+    }
+
+    function copyTextToClipboard(text, toastMsg) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          showToast(toastMsg || 'Đã copy!');
+        }).catch(() => fallbackCopy(text, toastMsg));
+      } else {
+        fallbackCopy(text, toastMsg);
+      }
+    }
+
+    // =========================================================================
+    // GOOGLE SHEET MODAL & CONFIG
+    // =========================================================================
+    async function testGoogleSheetConnection() {
+      const url = document.getElementById('gsUrlInput').value.trim();
+      if (!url) {
+        showToast('Vui lòng dán link Web App (/exec) trước!');
+        return;
+      }
+      if (!url.includes('script.google.com')) {
+        showToast('Link phải bắt đầu từ https://script.google.com/macros/s/.../exec');
+        return;
+      }
+      showToast('Đang kiểm tra kết nối Google Sheet...');
+      try {
+        const resp = await fetch(url + (url.includes('?') ? '&' : '?') + 'action=ping');
+        const json = await resp.json();
+        if (json.status === 'ok') {
+          state.googleSheet.url = url;
+          state.googleSheet.lastSheetName = json.sheetName || '';
+          state.googleSheet.lastSheetUrl = json.sheetUrl || '';
+          persistLocalOnly();
+          refreshGoogleSheetModalStatus();
+          updateSyncIndicator('ok');
+          showToast('✅ Kết nối thành công: ' + (json.sheetName || 'Google Sheet'));
+        } else {
+          showToast('Lỗi: ' + (json.message || 'Không kết nối được'));
+        }
+      } catch (e) {
+        showToast('Không kiểm tra được — hãy chắc chắn đã chọn quyền "Bất kỳ ai (Anyone)" khi Deploy!');
+      }
+    }
+
+    async function restoreFromGoogleSheet() {
+      const url = (document.getElementById('gsUrlInput').value.trim() || state.googleSheet.url || '').trim();
+      if (!url) {
+        showToast('Vui lòng nhập link Google Apps Script trước!');
+        return;
+      }
+      if (!confirm('Tải toàn bộ dự án công trình và bảng công từ Google Sheet về máy (sẽ thay thế dữ liệu hiện tại trên máy)?')) return;
+      showToast('Đang tải dữ liệu từ Google Sheet...');
+      try {
+        const resp = await fetch(url + (url.includes('?') ? '&' : '?') + 'action=restore');
+        const json = await resp.json();
+        if (json.status === 'ok' && json.data && Array.isArray(json.data.projects)) {
+          state.projects = json.data.projects;
+          if (json.data.settings) state.settings = json.data.settings;
+          state.activeProjectId = state.projects[0].id;
+          state.screen = 'projects';
+          state.googleSheet.url = url;
+          state.googleSheet.pendingSync = false;
+          persistLocalOnly();
+          render();
+          closeModal('googleSheetModal');
+          showToast('✅ Đã tải dữ liệu từ Google Sheet về máy!');
+        } else {
+          showToast(json.message || 'Chưa có dữ liệu sao lưu trên Google Sheet!');
+        }
+      } catch (e) {
+        showToast('Không tải được dữ liệu — kiểm tra mạng và quyền "Bất kỳ ai (Anyone)"!');
+      }
+    }
+
+    function openGoogleSheetModal() {
+      if (IS_READONLY) return;
+      const gs = state.googleSheet || createDefaultGoogleSheetConfig();
+      document.getElementById('gsUrlInput').value = gs.url || '';
+      document.getElementById('gsAutoSyncInput').checked = gs.autoSync !== false;
+      refreshGoogleSheetModalStatus();
+      openModal('googleSheetModal');
+    }
+
+    function refreshGoogleSheetModalStatus() {
+      const gs = state.googleSheet || createDefaultGoogleSheetConfig();
+      const box = document.getElementById('gsStatusBox');
+      const linkWrap = document.getElementById('gsOpenSheetWrap');
+      const linkEl = document.getElementById('gsOpenSheetLink');
+
+      if (gs.url) {
+        box.classList.remove('not-set');
+        const namePart = gs.lastSheetName ? `<strong>${escapeHtml(gs.lastSheetName)}</strong>` : 'Google Sheet';
+        const timePart = gs.lastSyncAt ? ` • Lần lưu cuối: <strong>${escapeHtml(gs.lastSyncAt)}</strong>` : '';
+        const modePart = gs.autoSync ? 'Tự động lưu: <strong>BẬT</strong>' : 'Tự động lưu: <strong>TẮT</strong>';
+        box.innerHTML = `✅ Đã kết nối ${namePart}<br/>${modePart}${timePart}`;
+      } else {
+        box.classList.add('not-set');
+        box.textContent = 'Chưa kết nối Google Sheet. Dán đường link Web App (Apps Script) bên dưới để bật tự động lưu & chia sẻ Zalo tự đồng bộ.';
+      }
+
+      if (gs.lastSheetUrl) {
+        linkWrap.style.display = 'block';
+        linkEl.href = gs.lastSheetUrl;
+      } else {
+        linkWrap.style.display = 'none';
+      }
+    }
+
+    function saveGoogleSheetConfig() {
+      if (IS_READONLY) return;
+      const url = document.getElementById('gsUrlInput').value.trim();
+      const autoSync = document.getElementById('gsAutoSyncInput').checked;
+
+      if (url && !url.startsWith('https://script.google.com/')) {
+        showToast('Link không đúng định dạng Google Apps Script (/exec)!');
+        return;
+      }
+
+      state.googleSheet.url = url;
+      state.googleSheet.autoSync = autoSync;
+      persistLocalOnly();
+      refreshGoogleSheetModalStatus();
+      updateSyncIndicator('ok');
+
+      if (url && autoSync) {
+        showToast('Đã lưu cấu hình! Đang đồng bộ lên Google Sheet...');
+        syncToGoogleSheet({ silent: false });
+      } else if (!url) {
+        showToast('Đã ngắt kết nối Google Sheet.');
+      } else {
+        showToast('Đã lưu cấu hình Google Sheet!');
+      }
+    }
+
+    function syncFromModalNow() {
+      if (IS_READONLY) return;
+      const url = document.getElementById('gsUrlInput').value.trim();
+      const autoSync = document.getElementById('gsAutoSyncInput').checked;
+      if (url) {
+        state.googleSheet.url = url;
+        state.googleSheet.autoSync = autoSync;
+        persistLocalOnly();
+      }
+      syncToGoogleSheet({ silent: false });
+    }
+
+    function copyAppsScriptCode() {
+      copyTextToClipboard(APPS_SCRIPT_CODE, 'Đã copy mã Google Apps Script v6! Dán vào Apps Script trên Google Sheet.');
+    }
+
+    window.addEventListener('online', () => {
+      if (IS_READONLY) {
+        fetchSharedLiveData(true);
+        return;
+      }
+      if (state.googleSheet && state.googleSheet.url && state.googleSheet.autoSync && state.googleSheet.pendingSync) {
+        syncToGoogleSheet({ silent: true });
+      }
+    });
+
+    // =========================================================================
+    // CORE APP HELPERS & RENDERING
+    // =========================================================================
+    function getActiveProject() {
+      let p = state.projects.find(x => x.id === state.activeProjectId);
+      if (!p) {
+        p = state.projects[0];
+        state.activeProjectId = p.id;
+      }
+      return p;
+    }
+
+    function getActiveWeek() {
+      const proj = getActiveProject();
+      let w = proj.weeks.find(x => x.id === proj.activeWeekId);
+      if (!w) {
+        w = proj.weeks[0];
+        proj.activeWeekId = w.id;
+      }
+      return w;
+    }
+
+    function hasWage(wage) {
+      return wage !== '' && wage !== null && wage !== undefined && !isNaN(Number(wage)) && Number(wage) > 0;
+    }
+
+    function formatNumber(num) {
+      const rounded = Math.round(num * 1000) / 1000;
+      return rounded.toString().replace('.', ',');
+    }
+
+    function formatMoney(val) {
+      return Math.round(val).toLocaleString('vi-VN') + ' đ';
+    }
+
+    function calcDayCong(cell) {
+      const base = Number(cell?.base) || 0;
+      const ot = Number(cell?.ot) || 0;
+      const hoursPerDay = Number(state.settings.hoursPerDay) || 8;
+      const otMult = Number(state.settings.otMultiplier) || 1;
+      return base + (ot / hoursPerDay) * otMult;
+    }
+
+    function calcWorkerStats(worker) {
+      let totalCong = 0;
+      let totalOtHours = 0;
+      let baseCong = 0;
+      DAYS.forEach(d => {
+        const cell = worker.days[d.key] || { base: 0, ot: 0 };
+        baseCong += Number(cell.base) || 0;
+        totalOtHours += Number(cell.ot) || 0;
+        totalCong += calcDayCong(cell);
+      });
+      const wageValid = hasWage(worker.wage);
+      const totalSalary = wageValid ? totalCong * Number(worker.wage) : null;
+      return { baseCong, totalOtHours, totalCong, totalSalary, wageValid };
+    }
+
+    function calcProjectTotals(project) {
+      let totalCong = 0;
+      let totalOtHours = 0;
+      let totalMoney = 0;
+      let anyWage = false;
+      project.weeks.forEach(week => {
+        week.workers.forEach(w => {
+          const s = calcWorkerStats(w);
+          totalCong += s.totalCong;
+          totalOtHours += s.totalOtHours;
+          if (s.wageValid) {
+            anyWage = true;
+            totalMoney += s.totalSalary;
+          }
+        });
+      });
+      return {
+        weeksCount: project.weeks.length,
+        totalCong,
+        totalOtHours,
+        totalMoney,
+        anyWage
+      };
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function openProject(projectId) {
+      state.activeProjectId = projectId;
+      state.screen = 'detail';
+      saveState(true);
+      render();
+      window.scrollTo(0, 0);
+    }
+
+    function goToProjectsScreen() {
+      if (IS_READONLY && SHARED_PROJECT_ID) return;
+      state.screen = 'projects';
+      saveState(true);
+      render();
+      window.scrollTo(0, 0);
+    }
+
+    function render() {
+      const hpd = state.settings.hoursPerDay || 8;
+      const mult = state.settings.otMultiplier || 1;
+      const isDetail = state.screen === 'detail';
+
+      document.getElementById('projectsScreen').style.display = isDetail ? 'none' : 'block';
+      document.getElementById('projectDetailScreen').style.display = isDetail ? 'block' : 'none';
+      const showBack = isDetail && !(IS_READONLY && SHARED_PROJECT_ID);
+      document.getElementById('btnBackProjects').style.display = showBack ? 'inline-flex' : 'none';
+
+      if (!isDetail) {
+        document.getElementById('topbarTitle').textContent = IS_READONLY ? '👁️ Bảng Chấm Công (Chỉ xem)' : '📋 Bảng Chấm Công';
+        document.getElementById('topbarSubtitle').textContent = `Tác giả: ${AUTHOR_NAME} • 1 ngày = ${hpd} tiếng`;
+        renderProjectsList();
+      } else {
+        const proj = getActiveProject();
+        document.getElementById('topbarTitle').textContent = IS_READONLY ? `👁️ ${proj.name}` : proj.name;
+        document.getElementById('topbarSubtitle').textContent = IS_READONLY
+          ? `Chỉ xem theo dõi • 1 ngày = ${hpd} tiếng • ${AUTHOR_NAME}`
+          : `1 ngày = ${hpd} tiếng • Tăng ca ${mult}x • ${AUTHOR_NAME}`;
+        renderProjectDetail(proj);
+      }
+      if (!IS_READONLY) {
+        updateSyncIndicator(state.googleSheet && state.googleSheet.pendingSync ? 'pending' : 'ok');
+      }
+    }
+
+    function renderProjectsList() {
+      const grid = document.getElementById('projectsGrid');
+      grid.innerHTML = '';
+
+      state.projects.forEach((proj, idx) => {
+        const totals = calcProjectTotals(proj);
+        const card = document.createElement('div');
+        card.className = 'project-card';
+        card.onclick = () => openProject(proj.id);
+
+        const congTxt = totals.totalCong > 0 ? formatNumber(totals.totalCong) : '0';
+        const otTxt = totals.totalOtHours > 0 ? formatNumber(totals.totalOtHours) + 'h' : '';
+        const moneyTxt = (totals.anyWage && totals.totalMoney > 0) ? formatMoney(totals.totalMoney) : '';
+
+        const editBtnHtml = IS_READONLY
+          ? ''
+          : `<button class="btn btn-secondary owner-only" style="padding:5px 9px;font-size:12px;flex-shrink:0;" onclick="event.stopPropagation(); openProjectModal('${proj.id}')">Sửa</button>`;
+
+        card.innerHTML = `
+          <div class="project-card-top">
+            <div style="min-width:0;">
+              <span class="project-badge">DỰ ÁN #${idx + 1} • ${totals.weeksCount} TUẦN</span>
+              <h3 class="project-name">${escapeHtml(proj.name)}</h3>
+              ${proj.note ? `<div class="project-note">${escapeHtml(proj.note)}</div>` : ''}
+            </div>
+            ${editBtnHtml}
+          </div>
+          <div class="project-stats-row">
+            <div>
+              <div class="p-stat-label">Tổng công</div>
+              <div class="p-stat-val">${congTxt}</div>
+            </div>
+            <div>
+              <div class="p-stat-label">Tăng ca</div>
+              <div class="p-stat-val ot">${otTxt || '&nbsp;'}</div>
+            </div>
+            <div>
+              <div class="p-stat-label">Tổng lương</div>
+              <div class="p-stat-val money">${moneyTxt || '&nbsp;'}</div>
+            </div>
+          </div>
+          <div class="project-card-foot">
+            <span>${IS_READONLY ? 'Xem bảng lương theo tuần' : 'Mở bảng lương theo tuần'}</span>
+            <span>${IS_READONLY ? 'Xem chi tiết →' : 'Vào dự án →'}</span>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function renderProjectDetail(proj) {
+      const week = getActiveWeek();
+      const hpd = state.settings.hoursPerDay || 8;
+      const mult = state.settings.otMultiplier || 1;
+      const oneHourCong = formatNumber((1 / hpd) * mult);
+
+      document.getElementById('ruleBadge').textContent =
+        `1 ngày = ${hpd} tiếng (1 tiếng tăng ca = ${oneHourCong} công)`;
+      document.getElementById('sheetProjectName').textContent = proj.name;
+      document.getElementById('sheetTitle').textContent = `BẢNG CHẤM CÔNG ${week.name}`;
+      document.getElementById('sheetSubTitle').textContent = `${proj.name} — ${week.name}`;
+
+      const weekBar = document.getElementById('weekBar');
+      weekBar.innerHTML = '';
+      proj.weeks.forEach(w => {
+        const btn = document.createElement('button');
+        btn.className = 'week-pill' + (w.id === week.id ? ' active' : '');
+        btn.textContent = w.name;
+        btn.onclick = () => {
+          proj.activeWeekId = w.id;
+          saveState(true);
+          render();
+        };
+        weekBar.appendChild(btn);
+      });
+      if (!IS_READONLY) {
+        const addWeekBtn = document.createElement('button');
+        addWeekBtn.className = 'week-pill add-week owner-only';
+        addWeekBtn.textContent = '+ Tuần mới';
+        addWeekBtn.onclick = addNewWeek;
+        weekBar.appendChild(addWeekBtn);
+      }
+
+      let sumCong = 0;
+      let sumOT = 0;
+      let sumMoney = 0;
+      let anyWage = false;
+
+      const tbody = document.getElementById('timesheetBody');
+      tbody.innerHTML = '';
+
+      const cardsView = document.getElementById('cardsView');
+      cardsView.innerHTML = '';
+
+      week.workers.forEach((worker, idx) => {
+        const stats = calcWorkerStats(worker);
+        sumCong += stats.totalCong;
+        sumOT += stats.totalOtHours;
+        if (stats.wageValid) {
+          anyWage = true;
+          sumMoney += stats.totalSalary;
+        }
+
+        const tr = document.createElement('tr');
+        let dayCellsHtml = '';
+        DAYS.forEach(d => {
+          const cell = worker.days[d.key] || { base: 0, ot: 0 };
+          let display = '';
+          if (cell.base > 0 && cell.ot > 0) {
+            display = `<span class="day-main">${formatNumber(cell.base)}</span><span class="day-ot">+${formatNumber(cell.ot)}h</span>`;
+          } else if (cell.base > 0) {
+            display = `<span class="day-main">${formatNumber(cell.base)}</span>`;
+          } else if (cell.ot > 0) {
+            display = `<span class="day-ot">${formatNumber(cell.ot)} tiếng</span>`;
+          }
+          const clickAttr = IS_READONLY ? '' : `onclick="openCellModal('${worker.id}', '${d.key}')"`;
+          dayCellsHtml += `<td class="day-cell" ${clickAttr}>${display}</td>`;
+        });
+
+        const roleCls = worker.role === 'thợ' ? 'role-tho' : 'role-phu';
+        const otDisplay = stats.totalOtHours > 0 ? formatNumber(stats.totalOtHours) + 'h' : '';
+        const congDisplay = stats.totalCong > 0 ? formatNumber(stats.totalCong) : '';
+        const wageDisplay = stats.wageValid ? formatMoney(worker.wage) : '';
+        const salaryDisplay = (stats.wageValid && stats.totalCong > 0) ? formatMoney(stats.totalSalary) : '';
+
+        const nameClick = IS_READONLY ? '' : `onclick="openWorkerModal('${worker.id}')"`;
+        const wageClick = IS_READONLY ? '' : `onclick="openWorkerModal('${worker.id}', true)"`;
+
+        tr.innerHTML = `
+          <td>${idx + 1}</td>
+          <td class="col-name" ${nameClick}>${escapeHtml(worker.name)}</td>
+          <td><span class="role-tag ${roleCls}">${escapeHtml(worker.role)}</span></td>
+          ${dayCellsHtml}
+          <td class="col-ot-sum">${otDisplay}</td>
+          <td class="col-total-cong">${congDisplay}</td>
+          <td class="col-money col-wage" ${wageClick}>${wageDisplay}</td>
+          <td class="col-money" style="color:#b71c1c;">${salaryDisplay}</td>
+        `;
+        tbody.appendChild(tr);
+
+        const card = document.createElement('div');
+        card.className = 'worker-card';
+        let chipsHtml = '';
+        DAYS.forEach(d => {
+          const cell = worker.days[d.key] || { base: 0, ot: 0 };
+          const hasWork = cell.base > 0;
+          const hasOt = cell.ot > 0;
+          const chipCls = hasOt ? 'day-chip has-ot' : (hasWork ? 'day-chip has-work' : 'day-chip');
+          const mainTxt = hasWork ? formatNumber(cell.base) : (hasOt ? '0' : '&nbsp;');
+          const otTxt = hasOt ? `+${formatNumber(cell.ot)}h` : '&nbsp;';
+          const chipClick = IS_READONLY ? '' : `onclick="openCellModal('${worker.id}', '${d.key}')"`;
+          chipsHtml += `
+            <div class="${chipCls}" ${chipClick}>
+              <div class="day-chip-label">${d.label}</div>
+              <div class="day-chip-val">${mainTxt}</div>
+              <div class="day-chip-ot">${otTxt}</div>
+            </div>
+          `;
+        });
+
+        let wageMetaHtml = '';
+        if (IS_READONLY) {
+          wageMetaHtml = stats.wageValid
+            ? `<span>Lương: <strong>${formatMoney(worker.wage)}/ngày</strong></span>`
+            : `<span>Chưa có lương/ngày</span>`;
+        } else {
+          wageMetaHtml = stats.wageValid
+            ? `<span>Lương: <strong class="wage-link" onclick="openWorkerModal('${worker.id}', true)">${formatMoney(worker.wage)}/ngày</strong></span>`
+            : `<span class="wage-link" onclick="openWorkerModal('${worker.id}', true)">+ Nhập lương/ngày</span>`;
+        }
+
+        const cardEditBtn = IS_READONLY
+          ? ''
+          : `<button class="btn btn-secondary owner-only" style="padding:5px 9px;font-size:12px;" onclick="openWorkerModal('${worker.id}')">Sửa</button>`;
+
+        card.innerHTML = `
+          <div class="worker-head">
+            <div>
+              <h3 class="worker-name">${idx + 1}. ${escapeHtml(worker.name)}</h3>
+              <div class="worker-meta">
+                <span class="role-tag ${roleCls}">${escapeHtml(worker.role)}</span>
+                ${wageMetaHtml}
+              </div>
+            </div>
+            ${cardEditBtn}
+          </div>
+          <div class="days-grid">${chipsHtml}</div>
+          <div class="worker-foot">
+            <div class="worker-stats">
+              Tổng công: <strong>${stats.totalCong > 0 ? formatNumber(stats.totalCong) : ''}</strong>
+              ${stats.totalOtHours > 0 ? ` • Tăng ca: <strong style="color:#1d4ed8;">${formatNumber(stats.totalOtHours)} giờ</strong>` : ''}
+            </div>
+            <div class="worker-salary">${salaryDisplay}</div>
+          </div>
+        `;
+        cardsView.appendChild(card);
+      });
+
+      document.getElementById('sumTotalCong').textContent = sumCong > 0 ? formatNumber(sumCong) : '0';
+      document.getElementById('sumTotalOT').textContent = sumOT > 0 ? (formatNumber(sumOT) + ' giờ') : '';
+      document.getElementById('sumTotalMoney').textContent = (anyWage && sumMoney > 0) ? formatMoney(sumMoney) : '';
+
+      document.getElementById('footTotalOT').textContent = sumOT > 0 ? (formatNumber(sumOT) + 'h') : '';
+      document.getElementById('footTotalCong').textContent = sumCong > 0 ? formatNumber(sumCong) : '';
+      document.getElementById('footTotalMoney').textContent = (anyWage && sumMoney > 0) ? formatMoney(sumMoney) : '';
+
+      const isTable = state.settings.viewMode !== 'cards';
+      document.getElementById('tableView').style.display = isTable ? 'block' : 'none';
+      document.getElementById('cardsView').style.display = isTable ? 'none' : 'flex';
+      document.getElementById('btnViewTable').classList.toggle('active', isTable);
+      document.getElementById('btnViewCards').classList.toggle('active', !isTable);
+    }
+
+    function setViewMode(mode) {
+      state.settings.viewMode = mode;
+      saveState(true);
+      render();
+    }
+
+    // --- Project Modal ---
+    function openProjectModal(projectId = null) {
+      if (IS_READONLY) return;
+      editingProjectId = projectId;
+      const delBtn = document.getElementById('btnDeleteProject');
+      if (projectId) {
+        const p = state.projects.find(x => x.id === projectId);
+        if (!p) return;
+        document.getElementById('projectModalTitle').textContent = 'Sửa dự án công trình';
+        document.getElementById('projectNameInput').value = p.name;
+        document.getElementById('projectNoteInput').value = p.note || '';
+        delBtn.style.display = state.projects.length > 1 ? 'inline-flex' : 'none';
+      } else {
+        document.getElementById('projectModalTitle').textContent = 'Thêm dự án công trình mới';
+        document.getElementById('projectNameInput').value = '';
+        document.getElementById('projectNoteInput').value = '';
+        delBtn.style.display = 'none';
+      }
+      openModal('projectModal');
+      setTimeout(() => document.getElementById('projectNameInput').focus(), 80);
+    }
+
+    function saveProjectModal() {
+      if (IS_READONLY) return;
+      const name = document.getElementById('projectNameInput').value.trim();
+      const note = document.getElementById('projectNoteInput').value.trim();
+      if (!name) {
+        showToast('Vui lòng nhập tên dự án công trình!');
+        return;
+      }
+
+      if (editingProjectId) {
+        const p = state.projects.find(x => x.id === editingProjectId);
+        if (p) {
+          p.name = name;
+          p.note = note;
+        }
+        showToast('Đã cập nhật công trình!');
+      } else {
+        const newId = 'proj-' + Date.now();
+        const firstWeekId = 'week-' + Date.now();
+        state.projects.push({
+          id: newId,
+          name,
+          note,
+          activeWeekId: firstWeekId,
+          weeks: [
+            {
+              id: firstWeekId,
+              name: 'TUẦN 1',
+              workers: createDefaultWorkers()
+            }
+          ]
+        });
+        showToast('Đã thêm ' + name);
+      }
+
+      saveState();
+      render();
+      closeModal('projectModal');
+    }
+
+    function deleteCurrentProject() {
+      if (IS_READONLY || !editingProjectId) return;
+      if (state.projects.length <= 1) {
+        showToast('Cần giữ lại ít nhất 1 công trình!');
+        return;
+      }
+      const p = state.projects.find(x => x.id === editingProjectId);
+      if (!p) return;
+      if (!confirm(`Xóa toàn bộ dữ liệu chấm công của "${p.name}"?`)) return;
+      state.projects = state.projects.filter(x => x.id !== editingProjectId);
+      if (state.activeProjectId === editingProjectId) {
+        state.activeProjectId = state.projects[0].id;
+        state.screen = 'projects';
+      }
+      saveState();
+      render();
+      closeModal('projectModal');
+      showToast('Đã xóa ' + p.name);
+    }
+
+    // --- Cell Modal ---
+    function openCellModal(workerId, dayKey) {
+      if (IS_READONLY) return;
+      const week = getActiveWeek();
+      const worker = week.workers.find(w => w.id === workerId);
+      if (!worker) return;
+      const dayObj = DAYS.find(d => d.key === dayKey);
+      const cell = worker.days[dayKey] || { base: 0, ot: 0 };
+
+      editingCell = { workerId, dayKey };
+      document.getElementById('cellModalTitle').textContent = `${worker.name} — ${dayObj.label}`;
+      document.querySelectorAll('.js-hours-per-day').forEach(el => {
+        el.textContent = state.settings.hoursPerDay || 8;
+      });
+      document.getElementById('inputBaseCong').value = cell.base > 0 ? cell.base : '';
+      document.getElementById('inputOtHours').value = cell.ot > 0 ? cell.ot : '';
+
+      updateCellPreview();
+      openModal('cellModal');
+    }
+
+    function updateCellPreview() {
+      const baseStr = document.getElementById('inputBaseCong').value.trim();
+      const otStr = document.getElementById('inputOtHours').value.trim();
+      const base = parseFloat(baseStr) || 0;
+      const ot = parseFloat(otStr) || 0;
+      const hpd = Number(state.settings.hoursPerDay) || 8;
+      const mult = Number(state.settings.otMultiplier) || 1;
+
+      document.querySelectorAll('#quickWorkBtns .quick-btn').forEach(btn => {
+        const val = btn.dataset.val;
+        const matched = val === '' ? (base === 0) : (parseFloat(val) === base);
+        btn.classList.toggle('selected', matched);
+      });
+      document.querySelectorAll('#quickOtBtns .quick-btn').forEach(btn => {
+        const val = btn.dataset.ot;
+        const matched = val === '' ? (ot === 0) : (parseFloat(val) === ot);
+        btn.classList.toggle('ot-selected', matched);
+      });
+
+      const otCong = (ot / hpd) * mult;
+      const totalCong = base + otCong;
+      const totalHours = base * hpd + ot;
+
+      let worker = null;
+      if (editingCell) {
+        worker = getActiveWeek().workers.find(x => x.id === editingCell.workerId);
+      }
+      const wageOk = worker && hasWage(worker.wage);
+      const payHtml = wageOk
+        ? ` • Thành tiền: <span style="color:#b71c1c;font-weight:800;">${formatMoney(totalCong * Number(worker.wage))}</span>`
+        : ` • <span style="color:#6b7280;">Chưa nhập lương/ngày</span>`;
+
+      const otPreview = ot > 0
+        ? `${formatNumber(ot)} tiếng = <strong>${formatNumber(otCong)} công</strong> (hệ số ${mult}x)`
+        : `<span style="color:#6b7280;">Bỏ trống</span>`;
+
+      document.getElementById('cellCalcPreview').innerHTML = `
+        <div><strong>Công chính:</strong> ${base > 0 ? `${formatNumber(base)} công (${formatNumber(base * hpd)} tiếng)` : '<span style="color:#6b7280;">Bỏ trống</span>'}</div>
+        <div><strong>Tăng ca:</strong> ${otPreview}</div>
+        <div style="margin-top:4px;padding-top:4px;border-top:1px dashed #cbd5e1;">
+          <strong>Tổng ngày:</strong> <span style="color:#1d4ed8;font-weight:800;">${formatNumber(totalCong)} công</span> (${formatNumber(totalHours)} tiếng)${payHtml}
+        </div>
+      `;
+    }
+
+    document.querySelectorAll('#quickWorkBtns .quick-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.getElementById('inputBaseCong').value = btn.dataset.val;
+        updateCellPreview();
+      });
+    });
+
+    document.querySelectorAll('#quickOtBtns .quick-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.getElementById('inputOtHours').value = btn.dataset.ot;
+        updateCellPreview();
+      });
+    });
+
+    document.getElementById('inputBaseCong').addEventListener('input', updateCellPreview);
+    document.getElementById('inputOtHours').addEventListener('input', updateCellPreview);
+
+    function clearCellInputs() {
+      document.getElementById('inputBaseCong').value = '';
+      document.getElementById('inputOtHours').value = '';
+      updateCellPreview();
+    }
+
+    function saveCellModal() {
+      if (IS_READONLY || !editingCell) return;
+      const week = getActiveWeek();
+      const worker = week.workers.find(w => w.id === editingCell.workerId);
+      if (!worker) return;
+
+      const base = Math.max(0, parseFloat(document.getElementById('inputBaseCong').value) || 0);
+      const ot = Math.max(0, parseFloat(document.getElementById('inputOtHours').value) || 0);
+      worker.days[editingCell.dayKey] = { base, ot };
+
+      saveState();
+      render();
+      closeModal('cellModal');
+      showToast('Đã lưu chấm công!');
+    }
+
+    // --- Worker Modal ---
+    function openWorkerModal(workerId = null, focusWage = false) {
+      if (IS_READONLY) return;
+      editingWorkerId = workerId;
+      const delBtn = document.getElementById('btnDeleteWorker');
+      if (workerId) {
+        const w = getActiveWeek().workers.find(x => x.id === workerId);
+        if (!w) return;
+        document.getElementById('workerModalTitle').textContent = 'Sửa thông tin thợ/phụ';
+        document.getElementById('workerNameInput').value = w.name;
+        document.getElementById('workerRoleInput').value = w.role;
+        document.getElementById('workerWageInput').value = hasWage(w.wage) ? w.wage : '';
+        delBtn.style.display = 'inline-flex';
+      } else {
+        document.getElementById('workerModalTitle').textContent = 'Thêm thợ / phụ mới';
+        document.getElementById('workerNameInput').value = '';
+        document.getElementById('workerRoleInput').value = 'thợ';
+        document.getElementById('workerWageInput').value = '';
+        delBtn.style.display = 'none';
+      }
+      openModal('workerModal');
+      if (focusWage) {
+        setTimeout(() => document.getElementById('workerWageInput').focus(), 80);
+      }
+    }
+
+    function saveWorkerModal() {
+      if (IS_READONLY) return;
+      const name = document.getElementById('workerNameInput').value.trim();
+      const role = document.getElementById('workerRoleInput').value;
+      const wageRaw = document.getElementById('workerWageInput').value.trim();
+      const wage = wageRaw === '' ? '' : Math.max(0, parseInt(wageRaw, 10) || 0);
+
+      if (!name) {
+        showToast('Vui lòng nhập họ tên!');
+        return;
+      }
+
+      const week = getActiveWeek();
+      if (editingWorkerId) {
+        const w = week.workers.find(x => x.id === editingWorkerId);
+        if (w) {
+          w.name = name;
+          w.role = role;
+          w.wage = wage === 0 ? '' : wage;
+        }
+        showToast('Đã cập nhật thông tin!');
+      } else {
+        week.workers.push({
+          id: 'w-' + Date.now(),
+          name,
+          role,
+          wage: wage === 0 ? '' : wage,
+          days: createEmptyDays()
+        });
+        showToast('Đã thêm ' + name);
+      }
+      saveState();
+      render();
+      closeModal('workerModal');
+    }
+
+    function deleteCurrentWorker() {
+      if (IS_READONLY || !editingWorkerId) return;
+      const week = getActiveWeek();
+      const w = week.workers.find(x => x.id === editingWorkerId);
+      if (!w) return;
+      if (!confirm(`Xóa "${w.name}" khỏi ${week.name}?`)) return;
+      week.workers = week.workers.filter(x => x.id !== editingWorkerId);
+      saveState();
+      render();
+      closeModal('workerModal');
+      showToast('Đã xóa ' + w.name);
+    }
+
+    // --- Weeks & Settings ---
+    function addNewWeek() {
+      if (IS_READONLY) return;
+      const proj = getActiveProject();
+      const currentWeek = getActiveWeek();
+      const nextNum = proj.weeks.length + 1;
+      const newWeek = {
+        id: 'week-' + Date.now(),
+        name: 'TUẦN ' + nextNum,
+        workers: currentWeek.workers.map((w, i) => ({
+          id: 'w-' + Date.now() + '-' + i,
+          name: w.name,
+          role: w.role,
+          wage: w.wage,
+          days: createEmptyDays()
+        }))
+      };
+      proj.weeks.push(newWeek);
+      proj.activeWeekId = newWeek.id;
+      saveState();
+      render();
+      showToast(`Đã tạo ${newWeek.name} trong ${proj.name}`);
+    }
+
+    function openSettingsModal() {
+      if (IS_READONLY) return;
+      const isDetail = state.screen === 'detail';
+      document.getElementById('settingHoursPerDay').value = state.settings.hoursPerDay || 8;
+      document.getElementById('settingOtMultiplier').value = String(state.settings.otMultiplier || 1);
+      document.getElementById('weekSettingsBlock').style.display = isDetail ? 'block' : 'none';
+      document.getElementById('btnDeleteWeek').style.display = isDetail ? 'inline-flex' : 'none';
+      if (isDetail) {
+        document.getElementById('settingWeekName').value = getActiveWeek().name;
+      }
+      openModal('settingsModal');
+    }
+
+    function saveSettingsModal() {
+      if (IS_READONLY) return;
+      const hpd = parseFloat(document.getElementById('settingHoursPerDay').value) || 8;
+      const mult = parseFloat(document.getElementById('settingOtMultiplier').value) || 1;
+      state.settings.hoursPerDay = Math.max(1, hpd);
+      state.settings.otMultiplier = mult;
+
+      if (state.screen === 'detail') {
+        const wName = document.getElementById('settingWeekName').value.trim();
+        if (wName) getActiveWeek().name = wName;
+      }
+      saveState();
+      render();
+      closeModal('settingsModal');
+      showToast('Đã lưu cài đặt!');
+    }
+
+    function deleteCurrentWeek() {
+      if (IS_READONLY) return;
+      const proj = getActiveProject();
+      if (proj.weeks.length <= 1) {
+        showToast('Mỗi công trình phải giữ lại ít nhất 1 tuần!');
+        return;
+      }
+      const week = getActiveWeek();
+      if (!confirm(`Bạn chắc chắn muốn xóa ${week.name} của ${proj.name}?`)) return;
+      proj.weeks = proj.weeks.filter(w => w.id !== week.id);
+      proj.activeWeekId = proj.weeks[0].id;
+      saveState();
+      render();
+      closeModal('settingsModal');
+      showToast('Đã xóa ' + week.name);
+    }
+
+    // --- Export & Backup ---
+    function openExportModal() {
+      if (IS_READONLY) return;
+      const isDetail = state.screen === 'detail';
+      document.getElementById('exportWeekActions').style.display = isDetail ? 'flex' : 'none';
+      openModal('exportModal');
+    }
+
+    function exportCSV() {
+      const proj = getActiveProject();
+      const week = getActiveWeek();
+      const rows = [
+        [`DỰ ÁN: ${proj.name}`, `${week.name}`, `Tác giả app: ${AUTHOR_NAME}`],
+        [
+          'STT', 'HỌ TÊN', 'Thợ/phụ',
+          'CN', 'THỨ 2', 'THỨ 3', 'THỨ 4', 'THỨ 5', 'THỨ 6', 'THỨ 7',
+          'TĂNG CA (GIỜ)', 'TỔNG CÔNG', 'LƯƠNG/NGÀY', 'TỔNG LƯƠNG'
+        ]
+      ];
+      let sumOT = 0, sumCong = 0, sumMoney = 0, anyWage = false;
+
+      week.workers.forEach((w, idx) => {
+        const s = calcWorkerStats(w);
+        sumOT += s.totalOtHours;
+        sumCong += s.totalCong;
+        if (s.wageValid) {
+          anyWage = true;
+          sumMoney += s.totalSalary;
+        }
+
+        const dayStrs = DAYS.map(d => {
+          const c = w.days[d.key] || { base: 0, ot: 0 };
+          if (c.base > 0 && c.ot > 0) return `${c.base} (+${c.ot}h)`;
+          if (c.base > 0) return String(c.base);
+          if (c.ot > 0) return `${c.ot} tiếng`;
+          return '';
+        });
+
+        rows.push([
+          idx + 1,
+          w.name,
+          w.role,
+          ...dayStrs,
+          s.totalOtHours > 0 ? s.totalOtHours : '',
+          s.totalCong > 0 ? (Math.round(s.totalCong * 1000) / 1000) : '',
+          s.wageValid ? w.wage : '',
+          (s.wageValid && s.totalCong > 0) ? Math.round(s.totalSalary) : ''
+        ]);
+      });
+
+      rows.push([
+        '', 'TỔNG', '', '', '', '', '', '', '', '',
+        sumOT > 0 ? sumOT : '',
+        sumCong > 0 ? (Math.round(sumCong * 1000) / 1000) : '',
+        '',
+        (anyWage && sumMoney > 0) ? Math.round(sumMoney) : ''
+      ]);
+
+      const csvContent = '\uFEFF' + rows.map(r =>
+        r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')
+      ).join('\r\n');
+
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const safeProj = proj.name.replace(/\s+/g, '_');
+      const safeWeek = week.name.replace(/\s+/g, '_');
+      a.download = `Bang_Cham_Cong_${safeProj}_${safeWeek}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      closeModal('exportModal');
+      showToast('Đã xuất file Excel (CSV)!');
+    }
+
+    function copyZaloSummary() {
+      const proj = getActiveProject();
+      const week = getActiveWeek();
+      const hpd = state.settings.hoursPerDay || 8;
+      let lines = [
+        `🏗️ ${proj.name.toUpperCase()}`,
+        `📋 BẢNG CHẤM CÔNG ${week.name.toUpperCase()}`,
+        `(Quy chuẩn: 1 ngày công = ${hpd} tiếng)`,
+        `-------------------------`
+      ];
+      let sumMoney = 0;
+      let sumOT = 0;
+      let anyWage = false;
+
+      week.workers.forEach((w, idx) => {
+        const s = calcWorkerStats(w);
+        sumOT += s.totalOtHours;
+        const otPart = s.totalOtHours > 0 ? ` (TC: ${formatNumber(s.totalOtHours)}h)` : '';
+        if (s.wageValid) {
+          anyWage = true;
+          sumMoney += s.totalSalary;
+          lines.push(`${idx + 1}. ${w.name} (${w.role}): ${formatNumber(s.totalCong)} công${otPart} × ${formatMoney(w.wage)} = ${formatMoney(s.totalSalary)}`);
+        } else {
+          lines.push(`${idx + 1}. ${w.name} (${w.role}): ${formatNumber(s.totalCong)} công${otPart}`);
+        }
+      });
+
+      lines.push(`-------------------------`);
+      if (sumOT > 0) lines.push(`⏱️ Tổng tăng ca: ${formatNumber(sumOT)} giờ`);
+      if (anyWage) lines.push(`💰 TỔNG LƯƠNG TUẦN: ${formatMoney(sumMoney)}`);
+      lines.push(`— Bảng Chấm Công (${AUTHOR_NAME})`);
+
+      const text = lines.join('\n');
+      copyTextToClipboard(text, 'Đã copy báo cáo! Dán vào Zalo ngay.');
+      closeModal('exportModal');
+    }
+
+    function fallbackCopy(text, toastMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      showToast(toastMsg || 'Đã copy!');
+    }
+
+    function exportJSONBackup() {
+      if (IS_READONLY) return;
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Sao_Luu_Bang_Cham_Cong.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Đã tải file sao lưu!');
+    }
+
+    function importJSONBackup(event) {
+      if (IS_READONLY) return;
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const imported = JSON.parse(e.target.result);
+          if (!imported.projects || !Array.isArray(imported.projects)) throw new Error('Invalid');
+          if (!imported.googleSheet) imported.googleSheet = state.googleSheet || createDefaultGoogleSheetConfig();
+          state = imported;
+          saveState();
+          render();
+          closeModal('exportModal');
+          showToast('Khôi phục dữ liệu thành công!');
+        } catch (err) {
+          showToast('File sao lưu không hợp lệ!');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function clearCurrentWeekAttendance() {
+      if (IS_READONLY) return;
+      const week = getActiveWeek();
+      if (!confirm(`Xóa trắng toàn bộ ngày công và tăng ca của ${week.name}?`)) return;
+      week.workers.forEach(w => { w.days = createEmptyDays(); });
+      saveState();
+      render();
+      closeModal('exportModal');
+      showToast('Đã xóa trắng bảng công tuần này!');
+    }
+
+    function resetSampleData() {
+      if (IS_READONLY) return;
+      if (!confirm('Đặt lại toàn bộ dữ liệu về công trình mẫu ban đầu?')) return;
+      const keepSheet = state.googleSheet || createDefaultGoogleSheetConfig();
+      state = createDefaultData();
+      state.googleSheet = keepSheet;
+      saveState();
+      render();
+      closeModal('exportModal');
+      showToast('Đã đặt lại dữ liệu ban đầu!');
+    }
+
+    function openModal(id) {
+      document.getElementById(id).classList.add('open');
+    }
+    function closeModal(id) {
+      document.getElementById(id).classList.remove('open');
+    }
+    function closeModalIfBackdrop(event, id) {
+      if (event.target.id === id) closeModal(id);
+    }
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
+    let deferredPrompt = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      if (IS_READONLY) return;
+      e.preventDefault();
+      deferredPrompt = e;
+      document.getElementById('installBanner').classList.add('show');
+    });
+
+    document.getElementById('btnInstallPwa').addEventListener('click', async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      document.getElementById('installBanner').classList.remove('show');
+    });
+
+    // Startup Boot
+    if (IS_READONLY) {
+      initReadOnlyViewer();
+    } else {
+      render();
+    }
+  </script>
+</body>
+</html>
