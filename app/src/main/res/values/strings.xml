@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">Bảng chấm công</string>
     <string name="author_name">Trần Phạm Thành</string>
-    <string name="author_footer_format">Bảng chấm công v1.2 • Tác giả: %1$s</string>
+    <string name="author_footer_format">Bảng chấm công v1.4 • Tác giả: %1$s</string>
     <string name="auth_title">Bảng chấm công</string>
     <string name="auth_subtitle">Quản lý chấm công &amp; tính lương theo công trình, chia sẻ Zalo chỉ xem luôn được lưu trực tuyến.</string>
     <string name="auth_sign_in_google">Đăng nhập bằng Google</string>
@@ -10,7 +10,7 @@
     <string name="projects_header_desc">Chọn công trình để chấm công, tính lương theo từng tuần và chia sẻ Zalo chỉ xem.</string>
     <string name="action_add_project">Thêm công trình</string>
     <string name="action_share_zalo">Share Zalo</string>
-    <string name="action_open_shared">Xem mã Zalo</string>
+    <string name="action_open_shared">Nhập mã chia sẻ</string>
     <string name="action_add_worker">Thêm thợ/phụ</string>
     <string name="action_add_week">+ Tuần mới</string>
     <string name="action_back_projects">Công trình</string>
@@ -28,6 +28,9 @@
     <string name="cd_edit_project">Sửa dự án công trình</string>
     <string name="cd_edit_worker">Sửa thông tin thợ phụ</string>
     <string name="cd_close">Đóng</string>
-    <string name="cd_open_shared">Mở bảng công chỉ xem bằng mã Zalo</string>
+    <string name="cd_open_shared">Nhập mã chia sẻ để theo dõi bảng chấm công</string>
     <string name="cd_refresh">Làm mới dữ liệu</string>
+    <string name="cd_local_backup">Sao lưu và khôi phục dữ liệu về máy</string>
+    <string name="cd_rotate_landscape">Quay ngang để xem trọn bảng lương</string>
+    <string name="cd_rotate_portrait">Quay dọc màn hình</string>
 </resources>

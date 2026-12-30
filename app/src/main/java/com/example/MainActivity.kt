@@ -2,6 +2,8 @@ package com.example
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -39,6 +41,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.APP_AUTHOR_NAME
 import com.example.data.DayKey
+import com.example.data.FollowedBoardsStore
 import com.example.data.LocalTimesheetDataSource
 import com.example.data.Project
 import com.example.data.TimesheetRepository
@@ -51,6 +54,7 @@ import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.signOutUser
 import com.example.ui.components.CellAttendanceSheet
 import com.example.ui.components.ExportUtilitiesSheet
+import com.example.ui.components.LocalBackupRestoreSheet
 import com.example.ui.components.OpenSharedCodeDialog
 import com.example.ui.components.ProjectEditorDialog
 import com.example.ui.components.SettingsDialog
@@ -84,6 +88,7 @@ private fun isFirebaseInitialized(context: Context): Boolean {
 class MainActivity : ComponentActivity() {
 
     private var deepLinkShareCode by mutableStateOf<String?>(null)
+    private var isLandscapeForced by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -94,9 +99,30 @@ class MainActivity : ComponentActivity() {
             BangChamCongTheme {
                 AppContent(
                     incomingShareCode = deepLinkShareCode,
-                    onConsumeShareCode = { deepLinkShareCode = null }
+                    onConsumeShareCode = { deepLinkShareCode = null },
+                    isLandscapeForced = isLandscapeForced,
+                    onToggleLandscape = { togglePayrollOrientation() },
+                    onResetOrientation = { resetOrientationToAuto() }
                 )
             }
+        }
+    }
+
+    private fun togglePayrollOrientation() {
+        val currentlyLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        if (currentlyLandscape || isLandscapeForced) {
+            isLandscapeForced = false
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
+        } else {
+            isLandscapeForced = true
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+    }
+
+    private fun resetOrientationToAuto() {
+        if (isLandscapeForced || requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
+            isLandscapeForced = false
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
     }
 
@@ -110,14 +136,18 @@ class MainActivity : ComponentActivity() {
 
     private fun extractShareCodeFromIntent(intent: Intent?): String? {
         val data = intent?.data ?: return null
-        return data.getQueryParameter("code")?.trim()?.uppercase()?.takeIf { it.isNotBlank() }
+        val raw = data.getQueryParameter("code")?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        return if (raw.startsWith("BCC1-")) raw else raw.uppercase()
     }
 }
 
 @Composable
 private fun AppContent(
     incomingShareCode: String?,
-    onConsumeShareCode: () -> Unit
+    onConsumeShareCode: () -> Unit,
+    isLandscapeForced: Boolean,
+    onToggleLandscape: () -> Unit,
+    onResetOrientation: () -> Unit
 ) {
     val context = LocalContext.current
     val firebaseReady = remember(context) { isFirebaseInitialized(context) }
@@ -130,7 +160,10 @@ private fun AppContent(
                 currentUserDisplayName = APP_AUTHOR_NAME,
                 isCloudMode = false,
                 incomingShareCode = incomingShareCode,
-                onConsumeShareCode = onConsumeShareCode
+                onConsumeShareCode = onConsumeShareCode,
+                isLandscapeForced = isLandscapeForced,
+                onToggleLandscape = onToggleLandscape,
+                onResetOrientation = onResetOrientation
             )
         }
         return
@@ -161,7 +194,10 @@ private fun AppContent(
                 currentUserDisplayName = displayName,
                 isCloudMode = true,
                 incomingShareCode = incomingShareCode,
-                onConsumeShareCode = onConsumeShareCode
+                onConsumeShareCode = onConsumeShareCode,
+                isLandscapeForced = isLandscapeForced,
+                onToggleLandscape = onToggleLandscape,
+                onResetOrientation = onResetOrientation
             )
         }
     }
@@ -173,7 +209,10 @@ private fun AuthenticatedTimesheetApp(
     currentUserDisplayName: String,
     isCloudMode: Boolean,
     incomingShareCode: String?,
-    onConsumeShareCode: () -> Unit
+    onConsumeShareCode: () -> Unit,
+    isLandscapeForced: Boolean,
+    onToggleLandscape: () -> Unit,
+    onResetOrientation: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -198,8 +237,10 @@ private fun AuthenticatedTimesheetApp(
                 }
                 TimesheetViewModel(
                     repository = dataSource,
+                    followedStore = FollowedBoardsStore(app.applicationContext),
                     currentUserId = currentUserId,
                     currentUserDisplayName = currentUserDisplayName,
+                    isCloudMode = isCloudMode,
                     initialShareCode = incomingShareCode
                 )
             }
@@ -222,6 +263,7 @@ private fun AuthenticatedTimesheetApp(
     val workspaceState by viewModel.workspaceState.collectAsStateWithLifecycle()
     val destination by viewModel.destination.collectAsStateWithLifecycle()
     val sharedBoardState by viewModel.sharedBoardState.collectAsStateWithLifecycle()
+    val followedBoards by viewModel.followedBoards.collectAsStateWithLifecycle()
     val isSavingShare by viewModel.isSavingShare.collectAsStateWithLifecycle()
 
     // Dialog / Sheet States
@@ -236,8 +278,25 @@ private fun AuthenticatedTimesheetApp(
     var showZaloShareSheet by remember { mutableStateOf(false) }
     var showOpenSharedCodeDialog by remember { mutableStateOf(false) }
     var showExportSheet by remember { mutableStateOf(false) }
+    var showLocalBackupSheet by remember { mutableStateOf(false) }
 
     val snackbarHost: @Composable () -> Unit = { SnackbarHost(hostState = snackbarHostState) }
+
+    LaunchedEffect(destination) {
+        if (destination is AppDestination.ProjectsList) {
+            onResetOrientation()
+        }
+    }
+
+    if (showOpenSharedCodeDialog) {
+        OpenSharedCodeDialog(
+            onDismiss = { showOpenSharedCodeDialog = false },
+            onOpenCode = { code ->
+                showOpenSharedCodeDialog = false
+                viewModel.openReadOnlyBoard(code)
+            }
+        )
+    }
 
     // If user is in Read-Only Zalo Viewer mode, render it immediately even while owner workspace loads
     val currentDest = destination
@@ -245,8 +304,14 @@ private fun AuthenticatedTimesheetApp(
         ReadOnlyViewerScreen(
             shareCode = currentDest.shareCode,
             boardState = sharedBoardState,
-            onBack = { viewModel.navigateToProjects() },
+            isLandscapeForced = isLandscapeForced,
+            onToggleLandscape = onToggleLandscape,
+            onBack = {
+                onResetOrientation()
+                viewModel.navigateToProjects()
+            },
             onRefresh = { viewModel.refreshSharedBoard(currentDest.shareCode) },
+            onOpenNewCodeDialog = { showOpenSharedCodeDialog = true },
             onExportCsv = { proj, week, boardSettings ->
                 ZaloShareHelper.exportWeekCsvAndShare(context, proj, week, boardSettings)
                 scope.launch { snackbarHostState.showSnackbar("Đã tạo file Excel (CSV)!") }
@@ -311,7 +376,12 @@ private fun AuthenticatedTimesheetApp(
                 ProjectDetailScreen(
                     project = activeDetailProject,
                     settings = ws.settings,
-                    onBack = { viewModel.navigateToProjects() },
+                    isLandscapeForced = isLandscapeForced,
+                    onToggleLandscape = onToggleLandscape,
+                    onBack = {
+                        onResetOrientation()
+                        viewModel.navigateToProjects()
+                    },
                     onSelectWeek = { weekId -> viewModel.selectWeek(activeDetailProject, weekId) },
                     onAddWeek = { viewModel.addNewWeek(activeDetailProject) },
                     onSetViewMode = { mode -> viewModel.setViewMode(mode) },
@@ -327,6 +397,7 @@ private fun AuthenticatedTimesheetApp(
                         editingCell = worker to day
                     },
                     onShareZalo = { showZaloShareSheet = true },
+                    onOpenSharedCodeDialog = { showOpenSharedCodeDialog = true },
                     onCopySummary = { week ->
                         val text = ZaloShareHelper.buildWeekTextSummary(activeDetailProject, week, ws.settings)
                         ZaloShareHelper.copyToClipboard(context, "Báo cáo lương", text)
@@ -340,6 +411,7 @@ private fun AuthenticatedTimesheetApp(
                 ProjectsScreen(
                     settings = ws.settings,
                     projects = ws.projects,
+                    followedBoards = followedBoards,
                     isCloudMode = isCloudMode,
                     onProjectClick = { proj -> viewModel.openProject(proj.id) },
                     onAddProject = {
@@ -352,6 +424,9 @@ private fun AuthenticatedTimesheetApp(
                     },
                     onOpenZaloShare = { showZaloShareSheet = true },
                     onOpenSharedCodeDialog = { showOpenSharedCodeDialog = true },
+                    onOpenLocalBackup = { showLocalBackupSheet = true },
+                    onFollowedBoardClick = { board -> viewModel.openFollowedBoard(board) },
+                    onRemoveFollowedBoard = { code -> viewModel.removeFollowedBoard(code) },
                     onOpenSettings = { showSettingsDialog = true },
                     snackbarHost = snackbarHost
                 )
@@ -444,6 +519,7 @@ private fun AuthenticatedTimesheetApp(
                         )
                         showSettingsDialog = false
                     },
+                    onOpenLocalBackup = { showLocalBackupSheet = true },
                     onDeleteWeek = activeDetailProject?.let { proj ->
                         {
                             viewModel.deleteActiveWeek(proj)
@@ -467,12 +543,12 @@ private fun AuthenticatedTimesheetApp(
                     isCloudMode = isCloudMode,
                     isSaving = isSavingShare,
                     onEnsureSaved = { scopeProjId, onDone ->
-                        viewModel.publishAndSaveForZalo(scopeProjId) { code, title, list, _ ->
-                            onDone(code, title, list)
+                        viewModel.publishAndSaveForZalo(scopeProjId) { code, token, title, list, _ ->
+                            onDone(code, token, title, list)
                         }
                     },
-                    onShareMessageZalo = { code, title, list ->
-                        val msg = ZaloShareHelper.buildZaloReadOnlyShareMessage(title, code, ws.settings, list)
+                    onShareMessageZalo = { code, token, title, list ->
+                        val msg = ZaloShareHelper.buildZaloReadOnlyShareMessage(title, code, token, ws.settings, list)
                         ZaloShareHelper.shareTextToZalo(context, msg)
                         showZaloShareSheet = false
                     },
@@ -480,26 +556,20 @@ private fun AuthenticatedTimesheetApp(
                         ZaloShareHelper.shareReadOnlyHtmlViaZalo(context, title, code, ws.settings, list)
                         showZaloShareSheet = false
                     },
-                    onCopyShareMessage = { code, title, list ->
-                        val msg = ZaloShareHelper.buildZaloReadOnlyShareMessage(title, code, ws.settings, list)
+                    onCopyShareMessage = { code, token, title, list ->
+                        val msg = ZaloShareHelper.buildZaloReadOnlyShareMessage(title, code, token, ws.settings, list)
                         ZaloShareHelper.copyToClipboard(context, "Bảng chấm công chỉ xem", msg)
-                        scope.launch { snackbarHostState.showSnackbar("Đã lưu & copy tin nhắn + mã chỉ xem ($code)!") }
+                        scope.launch { snackbarHostState.showSnackbar("Đã lưu & copy trọn tin nhắn + mã chia sẻ ($code)!") }
                     },
-                    onPreviewReadOnly = { code ->
+                    onCopyPortableCodeOnly = { code, token ->
+                        ZaloShareHelper.copyToClipboard(context, "Mã chia sẻ Bảng chấm công", token)
+                        scope.launch { snackbarHostState.showSnackbar("Đã copy mã chia sẻ ($code)! Gửi qua Zalo để người khác dán vào app.") }
+                    },
+                    onPreviewReadOnly = { code, token ->
                         showZaloShareSheet = false
-                        viewModel.openReadOnlyBoard(code)
+                        viewModel.openReadOnlyBoard(token.ifBlank { code })
                     },
                     onDismiss = { showZaloShareSheet = false }
-                )
-            }
-
-            if (showOpenSharedCodeDialog) {
-                OpenSharedCodeDialog(
-                    onDismiss = { showOpenSharedCodeDialog = false },
-                    onOpenCode = { code ->
-                        showOpenSharedCodeDialog = false
-                        viewModel.openReadOnlyBoard(code)
-                    }
                 )
             }
 
@@ -510,6 +580,7 @@ private fun AuthenticatedTimesheetApp(
                 ExportUtilitiesSheet(
                     inProjectDetail = activeDetailProject != null && currentWeek != null,
                     onShareZalo = { showZaloShareSheet = true },
+                    onOpenLocalBackup = { showLocalBackupSheet = true },
                     onExportCsv = {
                         if (activeDetailProject != null && currentWeek != null) {
                             ZaloShareHelper.exportWeekCsvAndShare(context, activeDetailProject, currentWeek, ws.settings)
@@ -529,6 +600,21 @@ private fun AuthenticatedTimesheetApp(
                         }
                     },
                     onDismiss = { showExportSheet = false }
+                )
+            }
+
+            if (showLocalBackupSheet) {
+                LocalBackupRestoreSheet(
+                    projects = ws.projects,
+                    followedBoards = followedBoards,
+                    onBuildBackupJson = { viewModel.buildCurrentBackupJson() },
+                    onRestorePayload = { payload, replaceExisting ->
+                        viewModel.restoreFromBackupPayload(payload, replaceExisting)
+                    },
+                    onShowMessage = { msg ->
+                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                    },
+                    onDismiss = { showLocalBackupSheet = false }
                 )
             }
         }

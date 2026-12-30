@@ -23,10 +23,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -41,9 +45,14 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -57,14 +66,18 @@ import com.example.R
 import com.example.data.APP_AUTHOR_NAME
 import com.example.data.APP_VERSION_NAME
 import com.example.data.Project
+import com.example.data.SharedBoard
 import com.example.data.UserSettings
 import com.example.data.calcProjectTotals
 import com.example.data.formatMoneyVN
 import com.example.data.formatNumberVN
+import com.example.data.formatTimestampVN
 import com.example.ui.components.AuthorFooterBar
+import com.example.ui.theme.BlueprintBorder
 import com.example.ui.theme.BlueprintNavy
 import com.example.ui.theme.BlueprintSoft
 import com.example.ui.theme.CrimsonPrimary
+import com.example.ui.theme.DangerRed
 import com.example.ui.theme.EmeraldSoft
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.JetBrainsMonoFamily
@@ -75,15 +88,40 @@ import com.example.ui.theme.ZaloBlue
 fun ProjectsScreen(
     settings: UserSettings,
     projects: List<Project>,
+    followedBoards: List<SharedBoard>,
     isCloudMode: Boolean,
     onProjectClick: (Project) -> Unit,
     onAddProject: () -> Unit,
     onEditProject: (Project) -> Unit,
     onOpenZaloShare: () -> Unit,
     onOpenSharedCodeDialog: () -> Unit,
+    onOpenLocalBackup: () -> Unit,
+    onFollowedBoardClick: (SharedBoard) -> Unit,
+    onRemoveFollowedBoard: (String) -> Unit,
     onOpenSettings: () -> Unit,
     snackbarHost: @Composable () -> Unit
 ) {
+    var boardToUnfollow by remember { mutableStateOf<SharedBoard?>(null) }
+
+    boardToUnfollow?.let { target ->
+        AlertDialog(
+            onDismissRequest = { boardToUnfollow = null },
+            title = { Text("Bỏ theo dõi bảng chấm công?") },
+            text = { Text("Xóa \"${target.scopeTitle}\" (${target.shareCode}) khỏi danh sách Đang theo dõi trên máy bạn?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onRemoveFollowedBoard(target.shareCode)
+                        boardToUnfollow = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = DangerRed)
+                ) { Text("Bỏ theo dõi") }
+            },
+            dismissButton = {
+                TextButton(onClick = { boardToUnfollow = null }) { Text("Hủy") }
+            }
+        )
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -129,6 +167,15 @@ fun ProjectsScreen(
                         )
                     }
                     IconButton(
+                        onClick = onOpenLocalBackup,
+                        modifier = Modifier.testTag("top_local_backup_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Backup,
+                            contentDescription = stringResource(id = R.string.cd_local_backup)
+                        )
+                    }
+                    IconButton(
                         onClick = onOpenSettings,
                         modifier = Modifier.testTag("top_settings_button")
                     ) {
@@ -170,8 +217,57 @@ fun ProjectsScreen(
                 ProjectsHeroCard(
                     isCloudMode = isCloudMode,
                     onShareZalo = onOpenZaloShare,
-                    onOpenSharedCode = onOpenSharedCodeDialog
+                    onOpenSharedCode = onOpenSharedCodeDialog,
+                    onOpenLocalBackup = onOpenLocalBackup
                 )
+            }
+
+            if (followedBoards.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Lock,
+                                contentDescription = null,
+                                tint = BlueprintNavy,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Bảng đang theo dõi (Chỉ xem • ${followedBoards.size})",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = BlueprintNavy
+                            )
+                        }
+                        TextButton(onClick = onOpenSharedCodeDialog) {
+                            Text("+ Nhập mã", color = BlueprintNavy, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                itemsIndexed(followedBoards, key = { _, b -> "followed_${b.shareCode}" }) { idx, board ->
+                    FollowedBoardCardItem(
+                        index = idx,
+                        board = board,
+                        onClick = { onFollowedBoardClick(board) },
+                        onRemove = { boardToUnfollow = board }
+                    )
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        text = "Công trình của tôi (${projects.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
             }
 
             if (projects.isEmpty()) {
@@ -220,7 +316,8 @@ fun ProjectsScreen(
 private fun ProjectsHeroCard(
     isCloudMode: Boolean,
     onShareZalo: () -> Unit,
-    onOpenSharedCode: () -> Unit
+    onOpenSharedCode: () -> Unit,
+    onOpenLocalBackup: () -> Unit
 ) {
     Card(
         shape = RoundedCornerShape(16.dp),
@@ -295,7 +392,7 @@ private fun ProjectsHeroCard(
                     onClick = onOpenSharedCode,
                     shape = RoundedCornerShape(11.dp),
                     modifier = Modifier
-                        .weight(0.85f)
+                        .weight(0.95f)
                         .height(48.dp)
                         .testTag("hero_open_shared_button")
                 ) {
@@ -306,8 +403,33 @@ private fun ProjectsHeroCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Xem mã Zalo", color = BlueprintNavy, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Nhập mã chia sẻ", color = BlueprintNavy, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+            }
+
+            OutlinedButton(
+                onClick = onOpenLocalBackup,
+                shape = RoundedCornerShape(11.dp),
+                border = BorderStroke(1.dp, EmeraldSuccess.copy(alpha = 0.5f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("hero_local_backup_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Backup,
+                    contentDescription = null,
+                    tint = EmeraldSuccess,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Sao lưu & Khôi phục dữ liệu về máy (.json)",
+                    color = EmeraldSuccess,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
@@ -491,5 +613,107 @@ private fun ProjectMiniStat(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+@Composable
+private fun FollowedBoardCardItem(
+    index: Int,
+    board: SharedBoard,
+    onClick: () -> Unit,
+    onRemove: () -> Unit
+) {
+    val totalCong = board.projects.sumOf { calcProjectTotals(it, board.hoursPerDay, board.otMultiplier).totalCong }
+    val totalMoney = board.projects.sumOf { calcProjectTotals(it, board.hoursPerDay, board.otMultiplier).totalMoney }
+    val anyWage = board.projects.any { calcProjectTotals(it, board.hoursPerDay, board.otMultiplier).anyWage }
+    val weeksTotal = board.projects.sumOf { it.weeks.size }
+
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = BlueprintSoft),
+        border = BorderStroke(1.dp, BlueprintBorder),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .testTag("followed_board_card_$index")
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            color = BlueprintNavy,
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
+                            Text(
+                                text = "CHỈ XEM • ${board.shareCode}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = JetBrainsMonoFamily,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = board.scopeTitle.ifBlank { "Bảng chấm công chia sẻ" },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = BlueprintNavy,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Chia sẻ bởi: ${board.ownerName} • $weeksTotal tuần • Cập nhật ${formatTimestampVN(board.updatedAt ?: board.createdAt)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = BlueprintNavy.copy(alpha = 0.8f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                IconButton(
+                    onClick = onRemove,
+                    modifier = Modifier.testTag("remove_followed_board_$index")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.DeleteOutline,
+                        contentDescription = "Bỏ theo dõi",
+                        tint = BlueprintNavy
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color.White.copy(alpha = 0.75f), RoundedCornerShape(10.dp))
+                    .padding(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ProjectMiniStat(
+                    label = "Tổng công",
+                    value = if (totalCong > 0.0) formatNumberVN(totalCong) else "0",
+                    color = BlueprintNavy,
+                    modifier = Modifier.weight(1f)
+                )
+                ProjectMiniStat(
+                    label = "Tổng lương",
+                    value = if (anyWage && totalMoney > 0.0) formatMoneyVN(totalMoney) else "—",
+                    color = CrimsonPrimary,
+                    modifier = Modifier.weight(1.25f)
+                )
+            }
+        }
     }
 }

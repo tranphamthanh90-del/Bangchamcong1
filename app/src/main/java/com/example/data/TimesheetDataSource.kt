@@ -37,4 +37,10 @@ interface TimesheetDataSource {
         settings: UserSettings,
         projectsToPublish: List<Project>
     ): Result<String>
+    suspend fun restoreWorkspace(
+        userId: String,
+        settings: UserSettings,
+        projects: List<Project>,
+        replaceExisting: Boolean
+    ): Result<Int>
 }

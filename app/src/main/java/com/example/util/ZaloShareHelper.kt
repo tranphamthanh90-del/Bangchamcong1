@@ -26,12 +26,13 @@ object ZaloShareHelper {
 
     private const val ZALO_PACKAGE = "com.zing.zalo"
 
-    fun buildDeepLink(shareCode: String): String =
-        "bangchamcong://view?code=${shareCode.trim().uppercase()}"
+    fun buildDeepLink(shareTokenOrCode: String): String =
+        "bangchamcong://view?code=${shareTokenOrCode.trim()}"
 
     fun buildZaloReadOnlyShareMessage(
         scopeTitle: String,
         shareCode: String,
+        portableToken: String,
         settings: UserSettings,
         projects: List<Project>
     ): String {
@@ -39,8 +40,7 @@ object ZaloShareHelper {
         sb.appendLine("👁️ THEO DÕI BẢNG CHẤM CÔNG (CHỈ XEM)")
         sb.appendLine("🔒 Quyền hạn: CHỈ XEM — KHÔNG CHỈNH SỬA")
         sb.appendLine("🏗️ Phạm vi: $scopeTitle")
-        sb.appendLine("🔑 Mã xem trực tiếp trên app: $shareCode")
-        sb.appendLine("🔗 Mở nhanh (nếu đã cài app): ${buildDeepLink(shareCode)}")
+        sb.appendLine("🏷️ Mã bảng: $shareCode")
         sb.appendLine("⏱️ Quy chuẩn: 1 ngày = ${formatNumberVN(settings.hoursPerDay)} tiếng • Hệ số TC: ${formatNumberVN(settings.otMultiplier)}x")
         sb.appendLine("-------------------------")
 
@@ -64,6 +64,12 @@ object ZaloShareHelper {
                 sb.appendLine("   💰 Tổng lương dự án: ${formatMoneyVN(pTotals.totalMoney)}")
             }
         }
+        sb.appendLine("-------------------------")
+        sb.appendLine("📲 CÁCH XEM TRÊN APP BẢNG CHẤM CÔNG:")
+        sb.appendLine("1. Copy tin nhắn này (hoặc mã bên dưới)")
+        sb.appendLine("2. Mở app Bảng chấm công -> bấm \"Nhập mã chia sẻ\" -> Dán & Xem ngay")
+        sb.appendLine("🔑 MÃ CHIA SẺ:")
+        sb.appendLine(portableToken)
         sb.appendLine("-------------------------")
         sb.appendLine("✅ Dữ liệu luôn được lưu tự động để xem lại bất cứ lúc nào.")
         sb.append("— Bảng chấm công v$APP_VERSION_NAME (Tác giả: $APP_AUTHOR_NAME)")
@@ -105,6 +111,13 @@ object ZaloShareHelper {
     fun copyToClipboard(context: Context, label: String, text: String) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         clipboard?.setPrimaryClip(ClipData.newPlainText(label, text))
+    }
+
+    fun readClipboardText(context: Context): String? {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        val clip = clipboard?.primaryClip ?: return null
+        if (clip.itemCount <= 0) return null
+        return clip.getItemAt(0)?.coerceToText(context)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
     }
 
     fun shareTextToZalo(context: Context, text: String, chooserTitle: String = "Chia sẻ qua Zalo (Chỉ xem)") {

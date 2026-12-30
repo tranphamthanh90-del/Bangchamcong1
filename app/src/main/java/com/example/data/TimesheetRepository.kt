@@ -408,4 +408,69 @@ class TimesheetRepository(
             Result.failure(e)
         }
     }
+
+    override suspend fun restoreWorkspace(
+        userId: String,
+        settings: UserSettings,
+        projects: List<Project>,
+        replaceExisting: Boolean
+    ): Result<Int> {
+        val basePath = "users/$userId/projects"
+        return try {
+            val uid = requireUserId(userId)
+            saveSettings(
+                userId = uid,
+                hoursPerDay = settings.hoursPerDay,
+                otMultiplier = settings.otMultiplier,
+                viewMode = settings.viewMode,
+                allProjectsShareCode = settings.allProjectsShareCode.ifBlank { null }
+            )
+
+            val projCollection = db.collection("users").document(uid).collection("projects")
+            val existingDocs = projCollection.get().await().documents
+            val existingIds = existingDocs.map { it.id }.toSet()
+
+            if (replaceExisting && projects.isNotEmpty()) {
+                val incomingIds = projects.map { it.id }.toSet()
+                existingDocs.forEach { doc ->
+                    if (doc.id !in incomingIds) {
+                        projCollection.document(doc.id).delete().await()
+                    }
+                }
+            }
+
+            var restoredCount = 0
+            projects.take(60).forEachIndexed { idx, proj ->
+                val safeWeeks = proj.weeks.take(60).ifEmpty { listOf(WeekSheet(weekId = "week-1", name = "TUẦN 1")) }
+                val safeActive = proj.activeWeekId.takeIf { id -> safeWeeks.any { it.weekId == id } }
+                    ?: safeWeeks.first().weekId
+                val baseId = proj.id.trim().ifBlank { "proj-restored-${System.currentTimeMillis()}-$idx" }
+                val targetId = if (!replaceExisting && baseId in existingIds) {
+                    "$baseId-bk-${System.currentTimeMillis().toString().takeLast(4)}"
+                } else {
+                    baseId
+                }
+                val payload = mutableMapOf<String, Any>(
+                    "userId" to uid,
+                    "name" to proj.name.trim().ifBlank { "Công trình ${idx + 1}" }.take(120),
+                    "note" to proj.note.trim().take(300),
+                    "activeWeekId" to safeActive.take(64),
+                    "weeks" to safeWeeks.map { it.toFirestoreMap() },
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                if (proj.shareCode.isNotBlank()) {
+                    payload["shareCode"] = proj.shareCode.trim().take(32)
+                }
+                projCollection.document(targetId).set(payload).await()
+                restoredCount++
+            }
+            Result.success(restoredCount)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, basePath)
+            Result.failure(e)
+        }
+    }
 }

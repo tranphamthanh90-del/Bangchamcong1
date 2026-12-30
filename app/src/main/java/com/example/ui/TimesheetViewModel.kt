@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.APP_AUTHOR_NAME
 import com.example.data.DayCell
 import com.example.data.DayKey
+import com.example.data.FollowedBoardsStore
 import com.example.data.Project
 import com.example.data.SharedBoard
 import com.example.data.TimesheetDataSource
@@ -13,6 +14,10 @@ import com.example.data.UserSettings
 import com.example.data.WeekSheet
 import com.example.data.Worker
 import com.example.data.emptyDaysMap
+import com.example.util.BackupPayload
+import com.example.util.ExtractedShareInput
+import com.example.util.LocalBackupManager
+import com.example.util.ShareCodeCodec
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -54,19 +59,17 @@ sealed interface SharedBoardUiState {
 
 class TimesheetViewModel(
     private val repository: TimesheetDataSource,
+    private val followedStore: FollowedBoardsStore,
     val currentUserId: String,
     private val currentUserDisplayName: String,
+    private val isCloudMode: Boolean = false,
     initialShareCode: String? = null
 ) : ViewModel() {
 
-    private val _destination = MutableStateFlow<AppDestination>(
-        if (!initialShareCode.isNullOrBlank()) {
-            AppDestination.ReadOnlyViewer(initialShareCode.trim().uppercase())
-        } else {
-            AppDestination.ProjectsList
-        }
-    )
+    private val _destination = MutableStateFlow<AppDestination>(AppDestination.ProjectsList)
     val destination: StateFlow<AppDestination> = _destination.asStateFlow()
+
+    val followedBoards: StateFlow<List<SharedBoard>> = followedStore.followedBoards
 
     private val _sharedBoardState = MutableStateFlow<SharedBoardUiState>(SharedBoardUiState.Idle)
     val sharedBoardState: StateFlow<SharedBoardUiState> = _sharedBoardState.asStateFlow()
@@ -123,21 +126,71 @@ class TimesheetViewModel(
         _destination.value = AppDestination.ProjectsList
     }
 
-    fun openReadOnlyBoard(rawCode: String) {
-        val code = rawCode.trim().uppercase()
-        if (!code.matches(Regex("^[A-Z0-9_\\-]{4,32}$"))) {
-            emitToast("Mã chia sẻ không hợp lệ (VD: BCC-7K4M9P).")
+    fun openFollowedBoard(board: SharedBoard) {
+        val code = board.shareCode.trim().uppercase()
+        _destination.value = AppDestination.ReadOnlyViewer(code)
+        _sharedBoardState.value = SharedBoardUiState.Found(board.copy(readOnly = true))
+
+        if (isCloudMode) {
+            observeLiveBoardInBackground(code, fallbackBoard = board)
+        }
+    }
+
+    fun removeFollowedBoard(shareCode: String) {
+        viewModelScope.launch {
+            followedStore.removeFollowedBoard(shareCode)
+            emitToast("Đã bỏ theo dõi bảng ($shareCode)")
+        }
+    }
+
+    fun openReadOnlyBoard(rawInput: String) {
+        val extracted = ShareCodeCodec.extractShareInput(rawInput)
+        if (extracted == null) {
+            emitToast("Mã chia sẻ không hợp lệ. Hãy dán trọn tin nhắn Zalo hoặc mã BCC1-... / BCC-XXXXXX.")
             return
         }
-        _destination.value = AppDestination.ReadOnlyViewer(code)
-        _sharedBoardState.value = SharedBoardUiState.Loading
 
+        when (extracted) {
+            is ExtractedShareInput.EmbeddedSnapshot -> {
+                val board = extracted.board.copy(readOnly = true)
+                _destination.value = AppDestination.ReadOnlyViewer(board.shareCode)
+                _sharedBoardState.value = SharedBoardUiState.Found(board)
+                viewModelScope.launch {
+                    followedStore.saveFollowedBoard(board)
+                    emitToast("Đã lưu vào mục Đang theo dõi (Chỉ xem): ${board.scopeTitle}")
+                }
+                if (isCloudMode) {
+                    observeLiveBoardInBackground(board.shareCode, fallbackBoard = board)
+                }
+            }
+
+            is ExtractedShareInput.ShortCode -> {
+                val code = extracted.code
+                val cached = followedStore.getBoard(code)
+                _destination.value = AppDestination.ReadOnlyViewer(code)
+                _sharedBoardState.value = if (cached != null) {
+                    SharedBoardUiState.Found(cached.copy(readOnly = true))
+                } else {
+                    SharedBoardUiState.Loading
+                }
+                observeLiveBoardInBackground(code, fallbackBoard = cached)
+            }
+        }
+    }
+
+    private fun observeLiveBoardInBackground(code: String, fallbackBoard: SharedBoard?) {
         sharedBoardObserverJob?.cancel()
         sharedBoardObserverJob = viewModelScope.launch {
             repository.observeSharedBoard(code)
                 .map { board ->
-                    if (board != null) SharedBoardUiState.Found(board)
-                    else SharedBoardUiState.NotFound(code)
+                    if (board != null) {
+                        followedStore.saveFollowedBoard(board)
+                        SharedBoardUiState.Found(board.copy(readOnly = true))
+                    } else if (fallbackBoard != null) {
+                        SharedBoardUiState.Found(fallbackBoard.copy(readOnly = true))
+                    } else {
+                        SharedBoardUiState.NotFound(code)
+                    }
                 }
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }
@@ -146,7 +199,11 @@ class TimesheetViewModel(
                     if (firestoreError == null && error is CancellationException) throw error
                     val rootError = firestoreError ?: error
                     Log.w(TAG, "Error observing shared board $code", rootError)
-                    emit(SharedBoardUiState.Error(rootError.message ?: "Không tải được bảng công chỉ xem."))
+                    if (fallbackBoard != null) {
+                        emit(SharedBoardUiState.Found(fallbackBoard.copy(readOnly = true)))
+                    } else {
+                        emit(SharedBoardUiState.Error(rootError.message ?: "Không tải được bảng công chỉ xem."))
+                    }
                 }
                 .collect { state ->
                     _sharedBoardState.value = state
@@ -159,10 +216,17 @@ class TimesheetViewModel(
             val result = repository.getSharedBoardOnce(code)
             result.onSuccess { board ->
                 if (board != null) {
-                    _sharedBoardState.value = SharedBoardUiState.Found(board)
+                    followedStore.saveFollowedBoard(board)
+                    _sharedBoardState.value = SharedBoardUiState.Found(board.copy(readOnly = true))
                     emitToast("Đã cập nhật số liệu mới nhất!")
                 } else {
-                    _sharedBoardState.value = SharedBoardUiState.NotFound(code)
+                    val saved = followedStore.getBoard(code)
+                    if (saved != null) {
+                        _sharedBoardState.value = SharedBoardUiState.Found(saved.copy(readOnly = true))
+                        emitToast("Đang hiển thị bản chỉ xem đã lưu. Để cập nhật mới từ máy khác, hãy dán mã chia sẻ mới nhất từ Zalo.")
+                    } else {
+                        _sharedBoardState.value = SharedBoardUiState.NotFound(code)
+                    }
                 }
             }.onFailure {
                 emitToast("Không thể làm mới: ${it.localizedMessage ?: "Kiểm tra kết nối mạng"}")
@@ -430,7 +494,7 @@ class TimesheetViewModel(
      */
     fun publishAndSaveForZalo(
         scopeProjectId: String?, // null means ALL projects
-        onPublished: (shareCode: String, scopeTitle: String, projects: List<Project>, settings: UserSettings) -> Unit
+        onPublished: (shareCode: String, portableToken: String, scopeTitle: String, projects: List<Project>, settings: UserSettings) -> Unit
     ) {
         val ready = workspaceState.value as? WorkspaceLoadState.Ready ?: return
         val targetProjects = if (scopeProjectId != null) {
@@ -457,9 +521,10 @@ class TimesheetViewModel(
 
         viewModelScope.launch {
             _isSavingShare.value = true
+            val ownerLabel = currentUserDisplayName.ifBlank { APP_AUTHOR_NAME }
             val result = repository.publishSharedBoard(
                 userId = currentUserId,
-                ownerName = currentUserDisplayName.ifBlank { APP_AUTHOR_NAME },
+                ownerName = ownerLabel,
                 scopeType = scopeType,
                 scopeTitle = scopeTitle,
                 existingShareCode = existingCode,
@@ -469,7 +534,15 @@ class TimesheetViewModel(
             _isSavingShare.value = false
             result.onSuccess { code ->
                 _lastSavedShareCode.value = code
-                onPublished(code, scopeTitle, targetProjects, ready.settings)
+                val portableToken = ShareCodeCodec.encodeSnapshotToken(
+                    shareCode = code,
+                    ownerName = ownerLabel,
+                    scopeType = scopeType,
+                    scopeTitle = scopeTitle,
+                    settings = ready.settings,
+                    projects = targetProjects
+                )
+                onPublished(code, portableToken, scopeTitle, targetProjects, ready.settings)
             }.onFailure {
                 emitToast("Lỗi lưu dữ liệu chia sẻ Zalo: ${it.localizedMessage ?: "Thử lại"}")
             }
@@ -536,6 +609,41 @@ class TimesheetViewModel(
                 settings = settings,
                 projectsToPublish = allProjects
             )
+        }
+    }
+
+    fun buildCurrentBackupJson(): String? {
+        val ready = workspaceState.value as? WorkspaceLoadState.Ready ?: return null
+        return LocalBackupManager.serializeBackup(
+            settings = ready.settings,
+            projects = ready.projects,
+            followedBoards = followedBoards.value
+        )
+    }
+
+    fun restoreFromBackupPayload(payload: BackupPayload, replaceExisting: Boolean) {
+        viewModelScope.launch {
+            val result = repository.restoreWorkspace(
+                userId = currentUserId,
+                settings = payload.settings,
+                projects = payload.projects,
+                replaceExisting = replaceExisting
+            )
+            result.onSuccess { count ->
+                payload.followedBoards.forEach { board ->
+                    followedStore.saveFollowedBoard(board)
+                }
+                if (replaceExisting) {
+                    _destination.value = AppDestination.ProjectsList
+                }
+                val modeLabel = if (replaceExisting) "Đã khôi phục toàn bộ" else "Đã gộp thêm"
+                val followedPart = if (payload.followedBoards.isNotEmpty()) {
+                    " và ${payload.followedBoards.size} bảng đang theo dõi"
+                } else ""
+                emitToast("$modeLabel $count công trình$followedPart từ bản sao lưu!")
+            }.onFailure { err ->
+                emitToast("Khôi phục thất bại: ${err.localizedMessage ?: "Thử lại"}")
+            }
         }
     }
 

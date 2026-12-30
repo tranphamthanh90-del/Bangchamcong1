@@ -92,12 +92,12 @@ jobs:
       - name: Prepare APK artifact
         run: |
           mkdir -p output-apk
-          cp app/build/outputs/apk/debug/app-debug.apk output-apk/BangChamCong-v1.2.apk
-          ls -lh output-apk/BangChamCong-v1.2.apk
+          cp app/build/outputs/apk/debug/app-debug.apk output-apk/BangChamCong-v1.4.apk
+          ls -lh output-apk/BangChamCong-v1.4.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: BangChamCong-v1.2-APK
-          path: output-apk/BangChamCong-v1.2.apk
+          name: BangChamCong-v1.4-APK
+          path: output-apk/BangChamCong-v1.4.apk
           retention-days: 30

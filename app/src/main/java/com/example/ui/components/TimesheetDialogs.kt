@@ -447,6 +447,7 @@ fun SettingsDialog(
     showSignOut: Boolean,
     onDismiss: () -> Unit,
     onSave: (hoursPerDay: Double, otMultiplier: Double, weekName: String?) -> Unit,
+    onOpenLocalBackup: () -> Unit,
     onDeleteWeek: (() -> Unit)? = null,
     onSignOut: () -> Unit
 ) {
@@ -522,6 +523,19 @@ fun SettingsDialog(
                     }
                 }
                 HorizontalDivider()
+                OutlinedButton(
+                    onClick = {
+                        onDismiss()
+                        onOpenLocalBackup()
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("settings_local_backup_button")
+                ) {
+                    Text("Sao lưu & Khôi phục dữ liệu về máy (.json)", color = BlueprintNavy, fontWeight = FontWeight.Bold)
+                }
                 Text(
                     text = "Bảng chấm công v${com.example.data.APP_VERSION_NAME} • Tác giả: ${com.example.data.APP_AUTHOR_NAME}",
                     style = MaterialTheme.typography.bodySmall,

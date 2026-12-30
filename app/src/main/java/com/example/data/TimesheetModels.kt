@@ -13,7 +13,7 @@ import kotlin.math.roundToLong
 import kotlin.random.Random
 
 const val APP_AUTHOR_NAME = "Trần Phạm Thành"
-const val APP_VERSION_NAME = "1.2"
+const val APP_VERSION_NAME = "1.4"
 
 enum class DayKey(val key: String, val label: String, val shortLabel: String) {
     CN("cn", "CN", "CN"),

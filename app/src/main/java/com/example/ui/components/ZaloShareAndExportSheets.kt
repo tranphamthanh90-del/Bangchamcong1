@@ -16,9 +16,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
@@ -46,8 +49,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.Project
@@ -61,6 +66,9 @@ import com.example.ui.theme.EmeraldSoft
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.ZaloBlue
+import com.example.util.ExtractedShareInput
+import com.example.util.ShareCodeCodec
+import com.example.util.ZaloShareHelper
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,11 +78,15 @@ fun ZaloShareReadOnlySheet(
     initialProjectId: String?,
     isCloudMode: Boolean,
     isSaving: Boolean,
-    onEnsureSaved: (scopeProjectId: String?, onDone: (code: String, scopeTitle: String, scopeProjects: List<Project>) -> Unit) -> Unit,
-    onShareMessageZalo: (code: String, scopeTitle: String, scopeProjects: List<Project>) -> Unit,
+    onEnsureSaved: (
+        scopeProjectId: String?,
+        onDone: (code: String, portableToken: String, scopeTitle: String, scopeProjects: List<Project>) -> Unit
+    ) -> Unit,
+    onShareMessageZalo: (code: String, portableToken: String, scopeTitle: String, scopeProjects: List<Project>) -> Unit,
     onShareHtmlFileZalo: (code: String, scopeTitle: String, scopeProjects: List<Project>) -> Unit,
-    onCopyShareMessage: (code: String, scopeTitle: String, scopeProjects: List<Project>) -> Unit,
-    onPreviewReadOnly: (code: String) -> Unit,
+    onCopyShareMessage: (code: String, portableToken: String, scopeTitle: String, scopeProjects: List<Project>) -> Unit,
+    onCopyPortableCodeOnly: (code: String, portableToken: String) -> Unit,
+    onPreviewReadOnly: (code: String, portableToken: String) -> Unit,
     onDismiss: () -> Unit
 ) {
     // null = ALL projects; non-null = specific projectId
@@ -95,12 +107,14 @@ fun ZaloShareReadOnlySheet(
             }
         )
     }
+    var savedPortableToken by remember(selectedProjectId) { mutableStateOf("") }
 
-    // Automatically save to Firestore immediately whenever the sheet opens or scope changes,
+    // Automatically save snapshot immediately whenever the sheet opens or scope changes,
     // ensuring the Zalo shared snapshot is ALWAYS saved for viewers!
     LaunchedEffect(selectedProjectId) {
-        onEnsureSaved(selectedProjectId) { code, _, _ ->
+        onEnsureSaved(selectedProjectId) { code, token, _, _ ->
             savedShareCode = code
+            savedPortableToken = token
         }
     }
 
@@ -166,13 +180,13 @@ fun ZaloShareReadOnlySheet(
                             text = when {
                                 isSaving -> "Đang tự động lưu bản chỉ xem..."
                                 isCloudMode -> "Luôn luôn lưu trực tuyến • Tự động cập nhật"
-                                else -> "Luôn luôn lưu bản chỉ xem • Sẵn sàng gửi Zalo"
+                                else -> "Luôn luôn lưu bản chỉ xem • Dùng được trên máy khác"
                             },
                             style = MaterialTheme.typography.labelLarge,
                             color = EmeraldSuccess
                         )
                         Text(
-                            text = "Người xem qua Zalo chỉ có quyền xem theo dõi, hoàn toàn không thể chỉnh sửa hay xóa dữ liệu.",
+                            text = "Người nhận chỉ cần copy tin nhắn Zalo (hoặc mã chia sẻ) rồi dán vào mục \"Nhập mã chia sẻ\" trên app là xem ngay — không có quyền chỉnh sửa.",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFF065F46)
                         )
@@ -208,13 +222,12 @@ fun ZaloShareReadOnlySheet(
                 border = BorderStroke(1.dp, BlueprintNavy.copy(alpha = 0.25f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(12.dp)) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = "MÃ THEO DÕI CHỈ XEM (ĐÃ LƯU):",
+                        text = "MÃ BẢNG THEO DÕI (ĐÃ LƯU):",
                         style = MaterialTheme.typography.labelSmall,
                         color = BlueprintNavy
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = savedShareCode.ifBlank { "Đang tạo mã lưu..." },
                         fontFamily = JetBrainsMonoFamily,
@@ -223,15 +236,26 @@ fun ZaloShareReadOnlySheet(
                         color = BlueprintNavy,
                         modifier = Modifier.testTag("zalo_share_code_text")
                     )
+                    if (savedPortableToken.isNotBlank()) {
+                        Text(
+                            text = "Mã gửi máy khác: ${savedPortableToken.take(28)}…",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = JetBrainsMonoFamily,
+                            color = BlueprintNavy.copy(alpha = 0.8f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 
             // Primary Zalo Share Button
             Button(
                 onClick = {
-                    onEnsureSaved(selectedProjectId) { code, title, list ->
+                    onEnsureSaved(selectedProjectId) { code, token, title, list ->
                         savedShareCode = code
-                        onShareMessageZalo(code, title, list)
+                        savedPortableToken = token
+                        onShareMessageZalo(code, token, title, list)
                     }
                 },
                 enabled = !isSaving,
@@ -250,8 +274,9 @@ fun ZaloShareReadOnlySheet(
             // Send standalone Read-Only HTML table file via Zalo
             Button(
                 onClick = {
-                    onEnsureSaved(selectedProjectId) { code, title, list ->
+                    onEnsureSaved(selectedProjectId) { code, token, title, list ->
                         savedShareCode = code
+                        savedPortableToken = token
                         onShareHtmlFileZalo(code, title, list)
                     }
                 },
@@ -274,9 +299,10 @@ fun ZaloShareReadOnlySheet(
             ) {
                 OutlinedButton(
                     onClick = {
-                        onEnsureSaved(selectedProjectId) { code, title, list ->
+                        onEnsureSaved(selectedProjectId) { code, token, title, list ->
                             savedShareCode = code
-                            onCopyShareMessage(code, title, list)
+                            savedPortableToken = token
+                            onCopyShareMessage(code, token, title, list)
                         }
                     },
                     enabled = !isSaving,
@@ -288,14 +314,15 @@ fun ZaloShareReadOnlySheet(
                 ) {
                     Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Copy tin & mã")
+                    Text("Copy tin & mã", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
                 OutlinedButton(
                     onClick = {
-                        onEnsureSaved(selectedProjectId) { code, _, _ ->
+                        onEnsureSaved(selectedProjectId) { code, token, _, _ ->
                             savedShareCode = code
-                            onPreviewReadOnly(code)
+                            savedPortableToken = token
+                            onCopyPortableCodeOnly(code, token)
                         }
                     },
                     enabled = !isSaving,
@@ -303,12 +330,32 @@ fun ZaloShareReadOnlySheet(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .testTag("preview_readonly_button")
+                        .testTag("copy_portable_code_only_button")
                 ) {
-                    Icon(Icons.Filled.Visibility, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.Key, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Xem thử")
+                    Text("Copy riêng mã", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+            }
+
+            OutlinedButton(
+                onClick = {
+                    onEnsureSaved(selectedProjectId) { code, token, _, _ ->
+                        savedShareCode = code
+                        savedPortableToken = token
+                        onPreviewReadOnly(code, token)
+                    }
+                },
+                enabled = !isSaving,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("preview_readonly_button")
+            ) {
+                Icon(Icons.Filled.Visibility, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Xem thử giao diện Chỉ xem")
             }
         }
     }
@@ -319,37 +366,169 @@ fun OpenSharedCodeDialog(
     onDismiss: () -> Unit,
     onOpenCode: (String) -> Unit
 ) {
-    var codeText by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    var rawInput by remember { mutableStateOf("") }
+    var pasteHint by remember { mutableStateOf<String?>(null) }
+
+    val detected = remember(rawInput) { ShareCodeCodec.extractShareInput(rawInput) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Mở bảng công Chỉ xem (Zalo)") },
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Filled.Visibility, contentDescription = null, tint = BlueprintNavy)
+                Text("Nhập mã chia sẻ (Chỉ xem)", style = MaterialTheme.typography.titleLarge)
+            }
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Nhập mã theo dõi bạn nhận được từ Zalo để xem bảng chấm công trực tiếp (chế độ chỉ xem, không thể chỉnh sửa).",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    color = BlueprintSoft,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            text = "Hướng dẫn nhận & theo dõi từ Zalo:",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = BlueprintNavy
+                        )
+                        Text(
+                            text = "1. Copy tin nhắn chia sẻ từ Zalo (hoặc copy mã BCC1-... / BCC-XXXXXX)\n2. Bấm \"Dán từ bộ nhớ tạm\" bên dưới\n3. Bấm \"Theo dõi ngay\" — bảng sẽ tự động lưu lại để bạn xem bất cứ lúc nào (Chỉ xem, không sửa được).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = BlueprintNavy.copy(alpha = 0.9f)
+                        )
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        val clip = ZaloShareHelper.readClipboardText(context)
+                        if (clip.isNullOrBlank()) {
+                            pasteHint = "Bộ nhớ tạm đang trống — hãy Copy tin nhắn hoặc mã trên Zalo trước."
+                        } else {
+                            rawInput = clip
+                            pasteHint = null
+                        }
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("paste_clipboard_code_button")
+                ) {
+                    Icon(Icons.Filled.ContentPaste, contentDescription = null, tint = ZaloBlue)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Dán mã từ bộ nhớ tạm (Zalo)", color = ZaloBlue, fontWeight = FontWeight.Bold)
+                }
+
                 OutlinedTextField(
-                    value = codeText,
-                    onValueChange = { codeText = it.uppercase() },
-                    label = { Text("Mã chia sẻ (VD: BCC-7K4M9P)") },
-                    singleLine = true,
+                    value = rawInput,
+                    onValueChange = {
+                        rawInput = it
+                        pasteHint = null
+                    },
+                    label = { Text("Dán trọn tin nhắn Zalo hoặc nhập mã chia sẻ") },
+                    placeholder = { Text("VD: BCC1-... hoặc BCC-7K4M9P") },
+                    minLines = 2,
+                    maxLines = 4,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("open_shared_code_input")
                 )
+
+                when (val found = detected) {
+                    is ExtractedShareInput.EmbeddedSnapshot -> {
+                        Surface(
+                            color = EmeraldSoft,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, EmeraldBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = null,
+                                    tint = EmeraldSuccess,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "Đã nhận diện bảng: ${found.board.scopeTitle} (${found.board.shareCode}) — Sẵn sàng xem!",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = EmeraldSuccess
+                                )
+                            }
+                        }
+                    }
+
+                    is ExtractedShareInput.ShortCode -> {
+                        Surface(
+                            color = EmeraldSoft,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, EmeraldBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = null,
+                                    tint = EmeraldSuccess,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "Đã nhận diện mã bảng: ${found.code}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = EmeraldSuccess
+                                )
+                            }
+                        }
+                    }
+
+                    null -> {
+                        if (pasteHint != null) {
+                            Text(
+                                text = pasteHint.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = DangerRed
+                            )
+                        } else if (rawInput.trim().isNotEmpty()) {
+                            Text(
+                                text = "Chưa tìm thấy mã hợp lệ trong nội dung đã dán. Hãy copy trọn tin nhắn có dòng MÃ CHIA SẺ (BCC1-...) từ Zalo.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = DangerRed
+                            )
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
             Button(
-                onClick = { onOpenCode(codeText.trim()) },
-                enabled = codeText.trim().length >= 4,
+                onClick = { onOpenCode(rawInput.trim()) },
+                enabled = detected != null,
                 colors = ButtonDefaults.buttonColors(containerColor = BlueprintNavy),
                 modifier = Modifier.testTag("confirm_open_shared_code_button")
             ) {
-                Text("Xem ngay")
+                Text("Theo dõi ngay")
             }
         },
         dismissButton = {
@@ -363,6 +542,7 @@ fun OpenSharedCodeDialog(
 fun ExportUtilitiesSheet(
     inProjectDetail: Boolean,
     onShareZalo: () -> Unit,
+    onOpenLocalBackup: () -> Unit,
     onExportCsv: () -> Unit,
     onCopyWeekSummary: () -> Unit,
     onClearWeekAttendance: () -> Unit,
@@ -403,7 +583,7 @@ fun ExportUtilitiesSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = "Xuất bảng công & Chia sẻ",
+                text = "Xuất bảng công & Sao lưu",
                 style = MaterialTheme.typography.titleLarge
             )
 
@@ -419,6 +599,20 @@ fun ExportUtilitiesSheet(
                     .height(50.dp)
             ) {
                 Text("Chia sẻ qua Zalo (Chỉ xem — Luôn lưu)")
+            }
+
+            Button(
+                onClick = {
+                    onDismiss()
+                    onOpenLocalBackup()
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = BlueprintNavy),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+            ) {
+                Text("Sao lưu & Khôi phục dữ liệu về máy (.json)")
             }
 
             if (inProjectDetail) {

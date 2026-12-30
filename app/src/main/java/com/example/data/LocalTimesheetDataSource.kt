@@ -225,6 +225,59 @@ class LocalTimesheetDataSource(
         Result.success(shareCode)
     }
 
+    override suspend fun restoreWorkspace(
+        userId: String,
+        settings: UserSettings,
+        projects: List<Project>,
+        replaceExisting: Boolean
+    ): Result<Int> = mutex.withLock {
+        val current = storeFlow.value
+        val now = Timestamp.now()
+        val sanitizedIncoming = projects.take(60).mapIndexed { idx, p ->
+            val safeId = p.id.trim().ifBlank { "proj-restored-${System.currentTimeMillis()}-$idx" }
+            val safeWeeks = p.weeks.take(60).ifEmpty { listOf(WeekSheet(weekId = "week-1", name = "TUẦN 1")) }
+            val safeActiveWeekId = p.activeWeekId.takeIf { id -> safeWeeks.any { it.weekId == id } }
+                ?: safeWeeks.first().weekId
+            p.copy(
+                id = safeId,
+                userId = userId,
+                name = p.name.trim().ifBlank { "Công trình ${idx + 1}" }.take(120),
+                note = p.note.trim().take(300),
+                activeWeekId = safeActiveWeekId,
+                weeks = safeWeeks,
+                createdAt = p.createdAt ?: now,
+                updatedAt = now
+            )
+        }
+
+        val mergedProjects = if (replaceExisting) {
+            sanitizedIncoming.ifEmpty { current.projects }
+        } else {
+            val existingById = current.projects.associateBy { it.id }.toMutableMap()
+            val resultList = current.projects.toMutableList()
+            sanitizedIncoming.forEach { incoming ->
+                if (existingById.containsKey(incoming.id)) {
+                    val uniqueId = "${incoming.id}-bk-${System.currentTimeMillis().toString().takeLast(4)}"
+                    resultList.add(incoming.copy(id = uniqueId))
+                } else {
+                    existingById[incoming.id] = incoming
+                    resultList.add(incoming)
+                }
+            }
+            resultList.take(80)
+        }
+
+        val nextSettings = current.settings.copy(
+            userId = userId,
+            hoursPerDay = settings.hoursPerDay.coerceIn(1.0, 24.0),
+            otMultiplier = settings.otMultiplier.coerceIn(0.5, 5.0),
+            viewMode = if (settings.viewMode == "cards") "cards" else "table",
+            updatedAt = now
+        )
+        commit(current.copy(settings = nextSettings, projects = mergedProjects))
+        Result.success(sanitizedIncoming.size)
+    }
+
     private suspend fun commit(snapshot: StoreSnapshot) {
         storeFlow.value = snapshot
         withContext(Dispatchers.IO) {

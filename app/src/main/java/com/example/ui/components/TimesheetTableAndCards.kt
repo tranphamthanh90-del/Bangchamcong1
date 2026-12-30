@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -176,248 +177,318 @@ fun TimesheetLedgerTable(
     readOnly: Boolean,
     onCellClick: (Worker, DayKey) -> Unit,
     onWorkerClick: (Worker) -> Unit,
+    isLandscape: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val oneHourCong = formatNumberVN((1.0 / hoursPerDay.coerceAtLeast(1.0)) * otMultiplier)
 
     Card(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(if (isLandscape) 12.dp else 16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Sheet Banner
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = project.name.uppercase(),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "BẢNG CHẤM CÔNG ${week.name.uppercase()}",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = if (readOnly) BlueprintNavy else CrimsonPrimary,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Surface(
-                    color = AmberRoleBg,
-                    shape = RoundedCornerShape(999.dp)
+            // Sheet Banner — sleek 1-line strip in landscape so maximum worker rows fit on screen
+            if (isLandscape) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "1 ngày = ${formatNumberVN(hoursPerDay)} tiếng • 1h tăng ca = $oneHourCong công (${formatNumberVN(otMultiplier)}x)",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = AmberRoleText,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        text = "${project.name.uppercase()} — ${week.name.uppercase()}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (readOnly) BlueprintNavy else CrimsonPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Surface(
+                        color = AmberRoleBg,
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Text(
+                            text = "1 ngày = ${formatNumberVN(hoursPerDay)}h • 1h TC = $oneHourCong công (${formatNumberVN(otMultiplier)}x)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AmberRoleText,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = project.name.uppercase(),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "BẢNG CHẤM CÔNG ${week.name.uppercase()}",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = if (readOnly) BlueprintNavy else CrimsonPrimary,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Surface(
+                        color = AmberRoleBg,
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Text(
+                            text = "1 ngày = ${formatNumberVN(hoursPerDay)} tiếng • 1h tăng ca = $oneHourCong công (${formatNumberVN(otMultiplier)}x)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = AmberRoleText,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
 
-            // Horizontally scrollable spreadsheet grid
-            val hScroll = rememberScrollState()
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(hScroll)
-                    .padding(start = 10.dp, end = 10.dp, bottom = 14.dp)
-            ) {
-                // Header Row
-                Row(
-                    modifier = Modifier
-                        .background(SheetHeaderSand)
-                        .border(1.dp, SheetGridBorder)
-                ) {
-                    TableHeaderCell("STT", 42.dp)
-                    TableHeaderCell("HỌ TÊN", 140.dp)
-                    TableHeaderCell("THỢ/PHỤ", 70.dp)
-                    DayKey.entries.forEach { day ->
-                        TableHeaderCell(day.label, 68.dp)
-                    }
-                    TableHeaderCell("TC (GIỜ)", 70.dp)
-                    TableHeaderCell("TỔNG\nCÔNG", 70.dp)
-                    TableHeaderCell("LƯƠNG/NGÀY", 112.dp)
-                    TableHeaderCell("TỔNG LƯƠNG", 122.dp)
+            // Adaptive spreadsheet grid: fits full width smoothly in landscape, horizontal scrolls when narrower
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val horizontalPad = if (isLandscape) 8.dp else 10.dp
+                val availableWidth = (maxWidth - horizontalPad * 2).coerceAtLeast(320.dp)
+
+                val scale = if (isLandscape) {
+                    (availableWidth.value / 780f).coerceAtLeast(1f)
+                } else {
+                    1f
                 }
 
-                // Data Rows
-                if (week.workers.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .width(1102.dp)
-                            .border(0.5.dp, SheetGridBorder)
-                            .padding(vertical = 24.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = if (readOnly) "Tuần này chưa có dữ liệu nhân sự." else "Chưa có thợ/phụ — nhấn \"+ Thêm thợ/phụ\" để bắt đầu.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                } else {
-                    week.workers.forEachIndexed { idx, worker ->
-                        val stats = calcWorkerStats(worker, hoursPerDay, otMultiplier)
-                        val rowBg = if (idx % 2 == 1) Color(0xFFFAFAFA) else Color.White
+                val sttW = if (isLandscape) (30f * scale).dp else 42.dp
+                val nameW = if (isLandscape) (114f * scale).dp else 140.dp
+                val roleW = if (isLandscape) (46f * scale).dp else 70.dp
+                val dayW = if (isLandscape) (44f * scale).dp else 68.dp
+                val otW = if (isLandscape) (48f * scale).dp else 70.dp
+                val congW = if (isLandscape) (52f * scale).dp else 70.dp
+                val wageW = if (isLandscape) (86f * scale).dp else 112.dp
+                val salaryW = if (isLandscape) (96f * scale).dp else 122.dp
 
-                        Row(
+                val leftSummarySpanW = sttW + nameW + roleW + (dayW * 7)
+                val fullTableW = leftSummarySpanW + otW + congW + wageW + salaryW
+                val headerMinHeight = if (isLandscape) 38.dp else 44.dp
+                val moneyFontSize = if (isLandscape) 11.sp else 12.sp
+                val totalMoneyFontSize = if (isLandscape) 12.sp else 13.sp
+
+                val hScroll = rememberScrollState()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(hScroll)
+                        .padding(start = horizontalPad, end = horizontalPad, bottom = if (isLandscape) 10.dp else 14.dp)
+                ) {
+                    // Header Row
+                    Row(
+                        modifier = Modifier
+                            .background(SheetHeaderSand)
+                            .border(1.dp, SheetGridBorder)
+                    ) {
+                        TableHeaderCell("STT", sttW, headerMinHeight)
+                        TableHeaderCell("HỌ TÊN", nameW, headerMinHeight)
+                        TableHeaderCell(if (isLandscape) "LOẠI" else "THỢ/PHỤ", roleW, headerMinHeight)
+                        DayKey.entries.forEach { day ->
+                            TableHeaderCell(if (isLandscape) day.shortLabel else day.label, dayW, headerMinHeight)
+                        }
+                        TableHeaderCell(if (isLandscape) "TC" else "TC (GIỜ)", otW, headerMinHeight)
+                        TableHeaderCell(if (isLandscape) "CÔNG" else "TỔNG\nCÔNG", congW, headerMinHeight)
+                        TableHeaderCell(if (isLandscape) "LƯƠNG/N" else "LƯƠNG/NGÀY", wageW, headerMinHeight)
+                        TableHeaderCell("TỔNG LƯƠNG", salaryW, headerMinHeight)
+                    }
+
+                    // Data Rows
+                    if (week.workers.isEmpty()) {
+                        Box(
                             modifier = Modifier
-                                .background(rowBg)
-                                .border(0.5.dp, SheetGridBorder),
-                            verticalAlignment = Alignment.CenterVertically
+                                .width(fullTableW)
+                                .border(0.5.dp, SheetGridBorder)
+                                .padding(vertical = 24.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            // STT
-                            TableBodyCell(width = 42.dp) {
-                                Text(
-                                    text = "${idx + 1}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontFamily = JetBrainsMonoFamily
-                                )
-                            }
-                            // Name
-                            TableBodyCell(
-                                width = 140.dp,
-                                alignment = Alignment.CenterStart,
-                                clickable = !readOnly,
-                                onClick = { onWorkerClick(worker) }
+                            Text(
+                                text = if (readOnly) "Tuần này chưa có dữ liệu nhân sự." else "Chưa có thợ/phụ — nhấn \"+ Thêm thợ/phụ\" để bắt đầu.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } else {
+                        week.workers.forEachIndexed { idx, worker ->
+                            val stats = calcWorkerStats(worker, hoursPerDay, otMultiplier)
+                            val rowBg = if (idx % 2 == 1) Color(0xFFFAFAFA) else Color.White
+
+                            Row(
+                                modifier = Modifier
+                                    .background(rowBg)
+                                    .border(0.5.dp, SheetGridBorder),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = worker.name,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 6.dp)
-                                )
-                            }
-                            // Role
-                            TableBodyCell(width = 70.dp) {
-                                RoleBadge(role = worker.role)
-                            }
-                            // 7 Day cells
-                            DayKey.entries.forEach { day ->
-                                val cell = worker.days[day.key] ?: DayCell()
-                                TableBodyCell(
-                                    width = 68.dp,
-                                    clickable = !readOnly,
-                                    onClick = { onCellClick(worker, day) }
-                                ) {
-                                    DayCellContent(cell = cell)
+                                // STT
+                                TableBodyCell(width = sttW) {
+                                    Text(
+                                        text = "${idx + 1}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontFamily = JetBrainsMonoFamily
+                                    )
                                 }
-                            }
-                            // OT sum
-                            TableBodyCell(width = 70.dp, bg = Color(0xFFF8FAFC)) {
-                                Text(
-                                    text = if (stats.totalOtHours > 0) "${formatNumberVN(stats.totalOtHours)}h" else "",
-                                    fontFamily = JetBrainsMonoFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp,
-                                    color = BlueprintNavy
-                                )
-                            }
-                            // Total Cong
-                            TableBodyCell(width = 70.dp, bg = Color(0xFFF9FAFB)) {
-                                Text(
-                                    text = if (stats.totalCong > 0) formatNumberVN(stats.totalCong) else "",
-                                    fontFamily = JetBrainsMonoFamily,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                            // Daily Wage
-                            TableBodyCell(
-                                width = 112.dp,
-                                alignment = Alignment.CenterEnd,
-                                clickable = !readOnly,
-                                onClick = { onWorkerClick(worker) }
-                            ) {
-                                Text(
-                                    text = if (stats.wageValid && worker.wage != null) formatMoneyVN(worker.wage) else "",
-                                    fontFamily = JetBrainsMonoFamily,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 12.sp,
-                                    modifier = Modifier.padding(horizontal = 6.dp)
-                                )
-                            }
-                            // Total Salary
-                            TableBodyCell(
-                                width = 122.dp,
-                                alignment = Alignment.CenterEnd
-                            ) {
-                                Text(
-                                    text = if (stats.wageValid && stats.totalCong > 0 && stats.totalSalary != null) {
-                                        formatMoneyVN(stats.totalSalary)
-                                    } else "",
-                                    fontFamily = JetBrainsMonoFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp,
-                                    color = CrimsonPrimary,
-                                    modifier = Modifier.padding(horizontal = 6.dp)
-                                )
+                                // Name
+                                TableBodyCell(
+                                    width = nameW,
+                                    alignment = Alignment.CenterStart,
+                                    clickable = !readOnly,
+                                    onClick = { onWorkerClick(worker) }
+                                ) {
+                                    Text(
+                                        text = worker.name,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = if (isLandscape) 4.dp else 6.dp)
+                                    )
+                                }
+                                // Role
+                                TableBodyCell(width = roleW) {
+                                    RoleBadge(role = worker.role, compact = isLandscape)
+                                }
+                                // 7 Day cells
+                                DayKey.entries.forEach { day ->
+                                    val cell = worker.days[day.key] ?: DayCell()
+                                    TableBodyCell(
+                                        width = dayW,
+                                        clickable = !readOnly,
+                                        onClick = { onCellClick(worker, day) }
+                                    ) {
+                                        DayCellContent(cell = cell, compact = isLandscape)
+                                    }
+                                }
+                                // OT sum
+                                TableBodyCell(width = otW, bg = Color(0xFFF8FAFC)) {
+                                    Text(
+                                        text = if (stats.totalOtHours > 0) "${formatNumberVN(stats.totalOtHours)}h" else "",
+                                        fontFamily = JetBrainsMonoFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = moneyFontSize,
+                                        color = BlueprintNavy,
+                                        maxLines = 1
+                                    )
+                                }
+                                // Total Cong
+                                TableBodyCell(width = congW, bg = Color(0xFFF9FAFB)) {
+                                    Text(
+                                        text = if (stats.totalCong > 0) formatNumberVN(stats.totalCong) else "",
+                                        fontFamily = JetBrainsMonoFamily,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = moneyFontSize,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1
+                                    )
+                                }
+                                // Daily Wage
+                                TableBodyCell(
+                                    width = wageW,
+                                    alignment = Alignment.CenterEnd,
+                                    clickable = !readOnly,
+                                    onClick = { onWorkerClick(worker) }
+                                ) {
+                                    Text(
+                                        text = if (stats.wageValid && worker.wage != null) formatMoneyVN(worker.wage) else "",
+                                        fontFamily = JetBrainsMonoFamily,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = moneyFontSize,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = if (isLandscape) 4.dp else 6.dp)
+                                    )
+                                }
+                                // Total Salary
+                                TableBodyCell(
+                                    width = salaryW,
+                                    alignment = Alignment.CenterEnd
+                                ) {
+                                    Text(
+                                        text = if (stats.wageValid && stats.totalCong > 0 && stats.totalSalary != null) {
+                                            formatMoneyVN(stats.totalSalary)
+                                        } else "",
+                                        fontFamily = JetBrainsMonoFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = moneyFontSize,
+                                        color = CrimsonPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = if (isLandscape) 4.dp else 6.dp)
+                                    )
+                                }
                             }
                         }
                     }
-                }
 
-                // Footer Total Row
-                Row(
-                    modifier = Modifier
-                        .background(SheetFooterCream)
-                        .border(1.5.dp, Color(0xFF1F2937)),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
+                    // Footer Total Row
+                    Row(
                         modifier = Modifier
-                            .width(728.dp) // 42 + 140 + 70 + 7*68
-                            .heightIn(min = 44.dp)
-                            .border(0.5.dp, SheetGridBorder)
-                            .padding(horizontal = 10.dp),
-                        contentAlignment = Alignment.CenterEnd
+                            .background(SheetFooterCream)
+                            .border(1.5.dp, Color(0xFF1F2937)),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "TỔNG CỘNG TUẦN",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = CrimsonPrimary
-                        )
-                    }
-                    TableBodyCell(width = 70.dp) {
-                        Text(
-                            text = if (totals.totalOtHours > 0) "${formatNumberVN(totals.totalOtHours)}h" else "",
-                            fontFamily = JetBrainsMonoFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            color = BlueprintNavy
-                        )
-                    }
-                    TableBodyCell(width = 70.dp) {
-                        Text(
-                            text = if (totals.totalCong > 0) formatNumberVN(totals.totalCong) else "",
-                            fontFamily = JetBrainsMonoFamily,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    TableBodyCell(width = 112.dp) {}
-                    TableBodyCell(width = 122.dp, alignment = Alignment.CenterEnd) {
-                        Text(
-                            text = if (totals.anyWage && totals.totalMoney > 0) formatMoneyVN(totals.totalMoney) else "",
-                            fontFamily = JetBrainsMonoFamily,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 13.sp,
-                            color = CrimsonPrimary,
-                            modifier = Modifier.padding(horizontal = 6.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .width(leftSummarySpanW)
+                                .heightIn(min = 44.dp)
+                                .border(0.5.dp, SheetGridBorder)
+                                .padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.CenterEnd
+                        ) {
+                            Text(
+                                text = "TỔNG CỘNG TUẦN",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = CrimsonPrimary
+                            )
+                        }
+                        TableBodyCell(width = otW) {
+                            Text(
+                                text = if (totals.totalOtHours > 0) "${formatNumberVN(totals.totalOtHours)}h" else "",
+                                fontFamily = JetBrainsMonoFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = moneyFontSize,
+                                color = BlueprintNavy,
+                                maxLines = 1
+                            )
+                        }
+                        TableBodyCell(width = congW) {
+                            Text(
+                                text = if (totals.totalCong > 0) formatNumberVN(totals.totalCong) else "",
+                                fontFamily = JetBrainsMonoFamily,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = totalMoneyFontSize,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                        }
+                        TableBodyCell(width = wageW) {}
+                        TableBodyCell(width = salaryW, alignment = Alignment.CenterEnd) {
+                            Text(
+                                text = if (totals.anyWage && totals.totalMoney > 0) formatMoneyVN(totals.totalMoney) else "",
+                                fontFamily = JetBrainsMonoFamily,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = totalMoneyFontSize,
+                                color = CrimsonPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = if (isLandscape) 4.dp else 6.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -426,13 +497,13 @@ fun TimesheetLedgerTable(
 }
 
 @Composable
-private fun TableHeaderCell(text: String, width: Dp) {
+private fun TableHeaderCell(text: String, width: Dp, minHeight: Dp = 44.dp) {
     Box(
         modifier = Modifier
             .width(width)
-            .heightIn(min = 44.dp)
+            .heightIn(min = minHeight)
             .border(0.5.dp, SheetGridBorder)
-            .padding(horizontal = 3.dp, vertical = 6.dp),
+            .padding(horizontal = 2.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -440,7 +511,8 @@ private fun TableHeaderCell(text: String, width: Dp) {
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.ExtraBold,
             color = Color(0xFF111827),
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
+            maxLines = 2
         )
     }
 }
@@ -470,14 +542,14 @@ private fun TableBodyCell(
 }
 
 @Composable
-private fun DayCellContent(cell: DayCell) {
+private fun DayCellContent(cell: DayCell, compact: Boolean = false) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         if (cell.base > 0.0) {
             Text(
                 text = formatNumberVN(cell.base),
                 fontFamily = JetBrainsMonoFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 13.sp,
+                fontSize = if (compact) 12.sp else 13.sp,
                 color = MaterialTheme.colorScheme.onSurface
             )
         }
@@ -490,9 +562,9 @@ private fun DayCellContent(cell: DayCell) {
                     text = if (cell.base > 0.0) "+${formatNumberVN(cell.ot)}h" else "${formatNumberVN(cell.ot)}h",
                     fontFamily = JetBrainsMonoFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp,
+                    fontSize = if (compact) 9.sp else 10.sp,
                     color = BlueprintNavy,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                    modifier = Modifier.padding(horizontal = if (compact) 3.dp else 4.dp, vertical = 1.dp)
                 )
             }
         }
@@ -500,7 +572,7 @@ private fun DayCellContent(cell: DayCell) {
 }
 
 @Composable
-fun RoleBadge(role: String) {
+fun RoleBadge(role: String, compact: Boolean = false) {
     val isPhu = role == "phụ"
     Surface(
         color = if (isPhu) AmberRoleBg else ThoRoleBg,
@@ -511,7 +583,7 @@ fun RoleBadge(role: String) {
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = if (isPhu) AmberRoleText else ThoRoleText,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            modifier = Modifier.padding(horizontal = if (compact) 5.dp else 8.dp, vertical = 2.dp)
         )
     }
 }
