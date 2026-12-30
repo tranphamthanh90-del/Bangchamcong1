@@ -134,7 +134,7 @@ fun AuthScreen(
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Tác giả: $APP_AUTHOR_NAME",
+                text = "v${com.example.data.APP_VERSION_NAME} • Tác giả: $APP_AUTHOR_NAME",
                 style = MaterialTheme.typography.labelLarge,
                 color = Color.White.copy(alpha = 0.9f)
             )

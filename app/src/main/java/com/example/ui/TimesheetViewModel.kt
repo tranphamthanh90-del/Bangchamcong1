@@ -8,7 +8,7 @@ import com.example.data.DayCell
 import com.example.data.DayKey
 import com.example.data.Project
 import com.example.data.SharedBoard
-import com.example.data.TimesheetRepository
+import com.example.data.TimesheetDataSource
 import com.example.data.UserSettings
 import com.example.data.WeekSheet
 import com.example.data.Worker
@@ -53,7 +53,7 @@ sealed interface SharedBoardUiState {
 }
 
 class TimesheetViewModel(
-    private val repository: TimesheetRepository,
+    private val repository: TimesheetDataSource,
     val currentUserId: String,
     private val currentUserDisplayName: String,
     initialShareCode: String? = null

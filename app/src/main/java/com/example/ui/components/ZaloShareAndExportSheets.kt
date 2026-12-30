@@ -68,6 +68,7 @@ fun ZaloShareReadOnlySheet(
     projects: List<Project>,
     settings: UserSettings,
     initialProjectId: String?,
+    isCloudMode: Boolean,
     isSaving: Boolean,
     onEnsureSaved: (scopeProjectId: String?, onDone: (code: String, scopeTitle: String, scopeProjects: List<Project>) -> Unit) -> Unit,
     onShareMessageZalo: (code: String, scopeTitle: String, scopeProjects: List<Project>) -> Unit,
@@ -162,7 +163,11 @@ fun ZaloShareReadOnlySheet(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (isSaving) "Đang tự động lưu bản chỉ xem..." else "Luôn luôn lưu trực tuyến • Tự động cập nhật",
+                            text = when {
+                                isSaving -> "Đang tự động lưu bản chỉ xem..."
+                                isCloudMode -> "Luôn luôn lưu trực tuyến • Tự động cập nhật"
+                                else -> "Luôn luôn lưu bản chỉ xem • Sẵn sàng gửi Zalo"
+                            },
                             style = MaterialTheme.typography.labelLarge,
                             color = EmeraldSuccess
                         )

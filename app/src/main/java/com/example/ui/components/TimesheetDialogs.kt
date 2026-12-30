@@ -444,6 +444,7 @@ fun SettingsDialog(
     settings: UserSettings,
     activeWeekName: String?,
     canDeleteWeek: Boolean,
+    showSignOut: Boolean,
     onDismiss: () -> Unit,
     onSave: (hoursPerDay: Double, otMultiplier: Double, weekName: String?) -> Unit,
     onDeleteWeek: (() -> Unit)? = null,
@@ -521,11 +522,18 @@ fun SettingsDialog(
                     }
                 }
                 HorizontalDivider()
-                OutlinedButton(
-                    onClick = onSignOut,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Đăng xuất tài khoản Google", color = DangerRed)
+                Text(
+                    text = "Bảng chấm công v${com.example.data.APP_VERSION_NAME} • Tác giả: ${com.example.data.APP_AUTHOR_NAME}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (showSignOut) {
+                    OutlinedButton(
+                        onClick = onSignOut,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Đăng xuất tài khoản Google", color = DangerRed)
+                    }
                 }
             }
         },

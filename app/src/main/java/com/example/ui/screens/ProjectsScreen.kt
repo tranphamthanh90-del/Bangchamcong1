@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.APP_AUTHOR_NAME
+import com.example.data.APP_VERSION_NAME
 import com.example.data.Project
 import com.example.data.UserSettings
 import com.example.data.calcProjectTotals
@@ -74,6 +75,7 @@ import com.example.ui.theme.ZaloBlue
 fun ProjectsScreen(
     settings: UserSettings,
     projects: List<Project>,
+    isCloudMode: Boolean,
     onProjectClick: (Project) -> Unit,
     onAddProject: () -> Unit,
     onEditProject: (Project) -> Unit,
@@ -99,7 +101,7 @@ fun ProjectsScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Tác giả: $APP_AUTHOR_NAME • 1 ngày = ${formatNumberVN(settings.hoursPerDay)} tiếng",
+                            text = "v$APP_VERSION_NAME • $APP_AUTHOR_NAME • 1 ngày = ${formatNumberVN(settings.hoursPerDay)} tiếng",
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White.copy(alpha = 0.9f),
                             maxLines = 1,
@@ -166,6 +168,7 @@ fun ProjectsScreen(
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 ProjectsHeroCard(
+                    isCloudMode = isCloudMode,
                     onShareZalo = onOpenZaloShare,
                     onOpenSharedCode = onOpenSharedCodeDialog
                 )
@@ -215,6 +218,7 @@ fun ProjectsScreen(
 
 @Composable
 private fun ProjectsHeroCard(
+    isCloudMode: Boolean,
     onShareZalo: () -> Unit,
     onOpenSharedCode: () -> Unit
 ) {
@@ -249,7 +253,7 @@ private fun ProjectsHeroCard(
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = "Tự động lưu trực tuyến",
+                            text = if (isCloudMode) "Tự động lưu trực tuyến • v$APP_VERSION_NAME" else "Tự động lưu trên máy • v$APP_VERSION_NAME",
                             style = MaterialTheme.typography.labelSmall,
                             color = EmeraldSuccess,
                             fontWeight = FontWeight.Bold

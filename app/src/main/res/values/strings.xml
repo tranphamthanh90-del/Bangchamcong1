@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">Bảng chấm công</string>
     <string name="author_name">Trần Phạm Thành</string>
-    <string name="author_footer_format">Bảng chấm công • Tác giả: %1$s</string>
+    <string name="author_footer_format">Bảng chấm công v1.2 • Tác giả: %1$s</string>
     <string name="auth_title">Bảng chấm công</string>
     <string name="auth_subtitle">Quản lý chấm công &amp; tính lương theo công trình, chia sẻ Zalo chỉ xem luôn được lưu trực tuyến.</string>
     <string name="auth_sign_in_google">Đăng nhập bằng Google</string>

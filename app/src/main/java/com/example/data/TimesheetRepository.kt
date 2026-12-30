@@ -21,7 +21,7 @@ import kotlinx.coroutines.tasks.await
 class TimesheetRepository(
     private val db: FirebaseFirestore,
     private val auth: FirebaseAuth = Firebase.auth
-) {
+) : TimesheetDataSource {
     constructor(context: Context) : this(
         FirebaseFirestore.getInstance(
             context.applicationContext.getString(R.string.firestore_database_id)
@@ -37,7 +37,7 @@ class TimesheetRepository(
         return uid
     }
 
-    fun observeSettings(userId: String): Flow<UserSettings> = flow {
+    override fun observeSettings(userId: String): Flow<UserSettings> = flow {
         val uid = requireUserId(userId)
         val path = "users/$uid"
         emitAll(
@@ -58,7 +58,7 @@ class TimesheetRepository(
         )
     }
 
-    fun observeProjects(userId: String): Flow<List<Project>> = flow {
+    override fun observeProjects(userId: String): Flow<List<Project>> = flow {
         val uid = requireUserId(userId)
         val path = "users/$uid/projects"
         emitAll(
@@ -83,7 +83,7 @@ class TimesheetRepository(
         )
     }
 
-    fun observeSharedBoard(shareCode: String): Flow<SharedBoard?> = flow {
+    override fun observeSharedBoard(shareCode: String): Flow<SharedBoard?> = flow {
         val uid = requireUserId()
         val normalizedCode = shareCode.trim().uppercase()
         require(normalizedCode.matches(Regex("^[a-zA-Z0-9_\\-]{1,128}$"))) {
@@ -108,7 +108,7 @@ class TimesheetRepository(
         )
     }
 
-    suspend fun getSharedBoardOnce(shareCode: String): Result<SharedBoard?> {
+    override suspend fun getSharedBoardOnce(shareCode: String): Result<SharedBoard?> {
         val normalizedCode = shareCode.trim().uppercase()
         val path = "shared_boards/$normalizedCode"
         return try {
@@ -126,7 +126,7 @@ class TimesheetRepository(
         }
     }
 
-    suspend fun ensureInitialWorkspace(userId: String): Result<Unit> {
+    override suspend fun ensureInitialWorkspace(userId: String): Result<Unit> {
         val settingsPath = "users/$userId"
         return try {
             val uid = requireUserId(userId)
@@ -173,12 +173,12 @@ class TimesheetRepository(
         }
     }
 
-    suspend fun saveSettings(
+    override suspend fun saveSettings(
         userId: String,
         hoursPerDay: Double,
         otMultiplier: Double,
         viewMode: String,
-        allProjectsShareCode: String? = null
+        allProjectsShareCode: String?
     ): Result<Unit> {
         val path = "users/$userId"
         return try {
@@ -223,7 +223,7 @@ class TimesheetRepository(
         }
     }
 
-    suspend fun createProject(
+    override suspend fun createProject(
         userId: String,
         name: String,
         note: String
@@ -263,7 +263,7 @@ class TimesheetRepository(
         }
     }
 
-    suspend fun updateProject(
+    override suspend fun updateProject(
         userId: String,
         project: Project
     ): Result<Unit> {
@@ -296,7 +296,7 @@ class TimesheetRepository(
         }
     }
 
-    suspend fun deleteProject(
+    override suspend fun deleteProject(
         userId: String,
         project: Project
     ): Result<Unit> {
@@ -326,7 +326,7 @@ class TimesheetRepository(
      * Always saves (creates or updates) a persistent Read-Only snapshot in Firestore
      * at /shared_boards/{shareCode} so recipients via Zalo can always view it without edit rights.
      */
-    suspend fun publishSharedBoard(
+    override suspend fun publishSharedBoard(
         userId: String,
         ownerName: String,
         scopeType: String,

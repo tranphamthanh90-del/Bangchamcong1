@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
 import com.example.data.APP_AUTHOR_NAME
+import com.example.data.APP_VERSION_NAME
 import com.example.data.DayCell
 import com.example.data.DayKey
 import com.example.data.Project
@@ -64,8 +65,8 @@ object ZaloShareHelper {
             }
         }
         sb.appendLine("-------------------------")
-        sb.appendLine("✅ Dữ liệu luôn được lưu tự động và cập nhật trực tuyến.")
-        sb.append("— Bảng chấm công (Tác giả: $APP_AUTHOR_NAME)")
+        sb.appendLine("✅ Dữ liệu luôn được lưu tự động để xem lại bất cứ lúc nào.")
+        sb.append("— Bảng chấm công v$APP_VERSION_NAME (Tác giả: $APP_AUTHOR_NAME)")
         return sb.toString()
     }
 
@@ -97,7 +98,7 @@ object ZaloShareHelper {
         if (totals.anyWage && totals.totalMoney > 0.0) {
             sb.appendLine("💰 TỔNG LƯƠNG TUẦN: ${formatMoneyVN(totals.totalMoney)}")
         }
-        sb.append("— Bảng chấm công (Tác giả: $APP_AUTHOR_NAME)")
+        sb.append("— Bảng chấm công v$APP_VERSION_NAME (Tác giả: $APP_AUTHOR_NAME)")
         return sb.toString()
     }
 
@@ -362,7 +363,7 @@ object ZaloShareHelper {
               </div>
               <div class="ro-bar">🔒 TÀI LIỆU CHỈ XEM (READ-ONLY) — Không có quyền chỉnh sửa. Để xem cập nhật trực tiếp theo thời gian thực, mở ứng dụng Bảng chấm công và nhập mã ${escapeHtml(shareCode)}.</div>
               <div class="wrap">$sections</div>
-              <footer>Bảng chấm công • Tác giả: <strong>${escapeHtml(APP_AUTHOR_NAME)}</strong></footer>
+              <footer>Bảng chấm công v${escapeHtml(APP_VERSION_NAME)} • Tác giả: <strong>${escapeHtml(APP_AUTHOR_NAME)}</strong></footer>
             </body>
             </html>
         """.trimIndent()

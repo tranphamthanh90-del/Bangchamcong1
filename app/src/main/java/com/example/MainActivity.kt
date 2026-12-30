@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -38,6 +39,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.APP_AUTHOR_NAME
 import com.example.data.DayKey
+import com.example.data.LocalTimesheetDataSource
 import com.example.data.Project
 import com.example.data.TimesheetRepository
 import com.example.data.WeekSheet
@@ -60,10 +62,24 @@ import com.example.ui.screens.ReadOnlyViewerScreen
 import com.example.ui.theme.BangChamCongTheme
 import com.example.util.ZaloShareHelper
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
+
+private fun isFirebaseInitialized(context: Context): Boolean {
+    return try {
+        val appContext = context.applicationContext
+        if (FirebaseApp.getApps(appContext).isNotEmpty()) {
+            true
+        } else {
+            FirebaseApp.initializeApp(appContext) != null
+        }
+    } catch (_: Throwable) {
+        false
+    }
+}
 
 class MainActivity : ComponentActivity() {
 
@@ -103,6 +119,23 @@ private fun AppContent(
     incomingShareCode: String?,
     onConsumeShareCode: () -> Unit
 ) {
+    val context = LocalContext.current
+    val firebaseReady = remember(context) { isFirebaseInitialized(context) }
+
+    if (!firebaseReady) {
+        // Standalone APK build without google-services.json: open immediately with persistent local storage
+        key(LocalTimesheetDataSource.LOCAL_USER_ID) {
+            AuthenticatedTimesheetApp(
+                currentUserId = LocalTimesheetDataSource.LOCAL_USER_ID,
+                currentUserDisplayName = APP_AUTHOR_NAME,
+                isCloudMode = false,
+                incomingShareCode = incomingShareCode,
+                onConsumeShareCode = onConsumeShareCode
+            )
+        }
+        return
+    }
+
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
 
     DisposableEffect(Unit) {
@@ -126,6 +159,7 @@ private fun AppContent(
             AuthenticatedTimesheetApp(
                 currentUserId = uid,
                 currentUserDisplayName = displayName,
+                isCloudMode = true,
                 incomingShareCode = incomingShareCode,
                 onConsumeShareCode = onConsumeShareCode
             )
@@ -137,25 +171,33 @@ private fun AppContent(
 private fun AuthenticatedTimesheetApp(
     currentUserId: String,
     currentUserDisplayName: String,
+    isCloudMode: Boolean,
     incomingShareCode: String?,
     onConsumeShareCode: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context, isCloudMode) {
+        if (isCloudMode) runCatching { CredentialManager.create(context) }.getOrNull() else null
+    }
     val snackbarHostState = remember { SnackbarHostState() }
 
     val viewModel: TimesheetViewModel = viewModel(
-        key = currentUserId,
+        key = "${if (isCloudMode) "cloud" else "local"}_$currentUserId",
         factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY]) {
                     "APPLICATION_KEY missing from CreationExtras"
                 }
-                val databaseId = app.getString(R.string.firestore_database_id)
-                val db = FirebaseFirestore.getInstance(databaseId)
+                val dataSource = if (isCloudMode) {
+                    val databaseId = app.getString(R.string.firestore_database_id)
+                    val db = FirebaseFirestore.getInstance(databaseId)
+                    TimesheetRepository(db)
+                } else {
+                    LocalTimesheetDataSource(app.applicationContext)
+                }
                 TimesheetViewModel(
-                    repository = TimesheetRepository(db),
+                    repository = dataSource,
                     currentUserId = currentUserId,
                     currentUserDisplayName = currentUserDisplayName,
                     initialShareCode = incomingShareCode
@@ -247,12 +289,14 @@ private fun AuthenticatedTimesheetApp(
                         style = MaterialTheme.typography.bodyMedium,
                         textAlign = TextAlign.Center
                     )
-                    Button(
-                        onClick = {
-                            signOutUser(credentialManager, scope)
+                    if (isCloudMode && credentialManager != null) {
+                        Button(
+                            onClick = {
+                                signOutUser(credentialManager, scope)
+                            }
+                        ) {
+                            Text("Đăng xuất & Đăng nhập lại")
                         }
-                    ) {
-                        Text("Đăng xuất & Đăng nhập lại")
                     }
                 }
             }
@@ -296,6 +340,7 @@ private fun AuthenticatedTimesheetApp(
                 ProjectsScreen(
                     settings = ws.settings,
                     projects = ws.projects,
+                    isCloudMode = isCloudMode,
                     onProjectClick = { proj -> viewModel.openProject(proj.id) },
                     onAddProject = {
                         editingProject = null
@@ -388,6 +433,7 @@ private fun AuthenticatedTimesheetApp(
                     settings = ws.settings,
                     activeWeekName = currentWeek?.name,
                     canDeleteWeek = (activeDetailProject?.weeks?.size ?: 0) > 1,
+                    showSignOut = isCloudMode && credentialManager != null,
                     onDismiss = { showSettingsDialog = false },
                     onSave = { hpd, mult, newWeekName ->
                         viewModel.saveSettings(
@@ -406,7 +452,9 @@ private fun AuthenticatedTimesheetApp(
                     },
                     onSignOut = {
                         showSettingsDialog = false
-                        signOutUser(credentialManager, scope)
+                        if (isCloudMode && credentialManager != null) {
+                            signOutUser(credentialManager, scope)
+                        }
                     }
                 )
             }
@@ -416,6 +464,7 @@ private fun AuthenticatedTimesheetApp(
                     projects = ws.projects,
                     settings = ws.settings,
                     initialProjectId = activeDetailProject?.id,
+                    isCloudMode = isCloudMode,
                     isSaving = isSavingShare,
                     onEnsureSaved = { scopeProjId, onDone ->
                         viewModel.publishAndSaveForZalo(scopeProjId) { code, title, list, _ ->
